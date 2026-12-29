@@ -187,7 +187,7 @@ const MAX_ICONS: usize = 16;
 /// once per address, on the ping's own thread, so drawing only reads finished
 /// pixels and never decodes an image.
 fn icon_pixels(png: &[u8]) -> Option<Icon> {
-    crate::hud::decode_bytes(png)
+    horizon_client::hud::decode_bytes(png)
         .ok()
         .filter(|(w, h, _)| *w == 64 && *h == 64)
         .map(|(_, _, pixels)| Arc::new(pixels))
@@ -312,7 +312,7 @@ fn ping(address: &'static str) -> (Status, Option<Vec<u8>>) {
                 online: count("online"),
                 max: count("max"),
             };
-            (status, crate::multiplayer::favicon_bytes(&json))
+            (status, horizon_client::multiplayer::favicon_bytes(&json))
         }
         Err(_) => (Status::Offline, None),
     }

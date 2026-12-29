@@ -59,6 +59,14 @@ pub(super) struct Launcher {
     targets: Vec<([f32; 4], pages::Action)>,
     list_targets: Vec<([f32; 4], pages::Action)>,
     list_view: Option<[f32; 3]>,
+    /// The columns the list claiming [`list_view`](Self::list_view) occupies
+    /// this frame, so a drag that starts beside the list leaves it alone. `None`
+    /// for a list that spans the screen.
+    list_view_x: Option<[f32; 2]>,
+    /// A fling still running after the finger lifted off a list.
+    fling: Option<gesture::Fling>,
+    /// How fast the current drag is moving, for the fling it may start.
+    velocity: gesture::Velocity,
     pending_focus: Option<pages::Action>,
     drag: Option<gesture::Drag>,
     chooser: Option<chooser::Chooser>,
@@ -75,8 +83,6 @@ pub(super) struct Launcher {
     /// A server picked on the Play screen: the next launch joins it once, and
     /// the saved `server` setting is left alone.
     pub(super) pending_server: Option<String>,
-    /// Whether the Play screen's server list is showing every listed server.
-    pub(super) server_list_expanded: bool,
     pub(super) diagnostics_modal_open: bool,
     focus: Option<usize>,
     diagnostic_export: Option<mpsc::Receiver<std::result::Result<String, String>>>,
@@ -267,6 +273,9 @@ impl Launcher {
             targets: vec![],
             list_targets: vec![],
             list_view: None,
+            list_view_x: None,
+            fling: None,
+            velocity: gesture::Velocity::new(),
             pending_focus: None,
             drag: None,
             chooser: None,
@@ -279,7 +288,6 @@ impl Launcher {
             launch_pending_tick: false,
             servers: server_browser::Browser::new(),
             pending_server: None,
-            server_list_expanded: false,
             diagnostics_modal_open: false,
             focus: None,
             diagnostic_export: None,
@@ -1067,6 +1075,7 @@ impl ApplicationHandler for Launcher {
                 || self.session_worker.is_some()
                 || self.catalog.busy()
                 || self.drag.is_some()
+                || self.fling.is_some()
                 || self.login.pending()
                 || self.control_editor.is_some()
                 || self

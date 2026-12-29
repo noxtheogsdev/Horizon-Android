@@ -26,6 +26,10 @@ impl Drag {
         }
     }
 
+    pub(super) fn origin_x(&self) -> f64 {
+        self.origin[0]
+    }
+
     pub(super) fn origin_y(&self) -> f64 {
         self.origin[1]
     }
@@ -40,6 +44,85 @@ impl Drag {
         };
         self.previous_y = y;
         delta
+    }
+}
+
+/// How fast a fling's speed decays: the velocity falls to about a third of
+/// its release speed every 0.32 s, which reads as a firm but not slippery list.
+const FLING_FRICTION: f32 = 0.32;
+/// Below this speed (dp/s) a fling has come to rest.
+const FLING_STOP: f32 = 24.0;
+/// The release speed (dp/s) a drag needs before it flings at all; slower than
+/// this and the list simply stops where the finger left it.
+const FLING_START: f32 = 240.0;
+
+/// The scroll a finger left behind: the list keeps moving after the touch ends
+/// and eases to rest, the way a phone list does.
+pub(super) struct Fling {
+    velocity: f32,
+    at: std::time::Instant,
+}
+
+impl Fling {
+    /// A fling worth starting, or `None` for a release too slow to carry.
+    pub(super) fn new(velocity: f32) -> Option<Self> {
+        (velocity.abs() >= FLING_START).then(|| Self {
+            velocity,
+            at: std::time::Instant::now(),
+        })
+    }
+
+    /// Advances `scroll` by this frame's travel and says whether the fling is
+    /// still moving: false once it has come to rest or reached either end.
+    pub(super) fn step(&mut self, scroll: &mut f32, maximum: f32) -> bool {
+        let now = std::time::Instant::now();
+        let dt = (now - self.at).as_secs_f32().clamp(0.0, 0.05);
+        self.at = now;
+        if maximum <= 0.0 {
+            return false;
+        }
+        let next = (*scroll + self.velocity * dt).clamp(0.0, maximum);
+        let at_end = (next <= 0.0 && self.velocity < 0.0) || (next >= maximum && self.velocity > 0.0);
+        *scroll = next;
+        self.velocity *= (-dt / FLING_FRICTION).exp();
+        !at_end && self.velocity.abs() >= FLING_STOP
+    }
+}
+
+/// The speed a drag is moving at in dp/s, smoothed so one jittery touch event
+/// does not decide the fling.
+pub(super) struct Velocity {
+    dp_per_second: f32,
+    at: std::time::Instant,
+}
+
+impl Velocity {
+    pub(super) fn new() -> Self {
+        Self {
+            dp_per_second: 0.0,
+            at: std::time::Instant::now(),
+        }
+    }
+
+    /// Feeds one touch event's travel (dp) and returns the speed so far.
+    pub(super) fn sample(&mut self, delta: f32) -> f32 {
+        let now = std::time::Instant::now();
+        let dt = (now - self.at).as_secs_f32();
+        self.at = now;
+        // A gap longer than a quarter second is a pause, not a fast flick.
+        if dt > 0.0 && dt < 0.25 {
+            self.dp_per_second += (delta / dt - self.dp_per_second) * 0.5;
+        }
+        self.dp_per_second
+    }
+
+    pub(super) fn speed(&self) -> f32 {
+        self.dp_per_second
+    }
+
+    pub(super) fn stop(&mut self) {
+        self.dp_per_second = 0.0;
+        self.at = std::time::Instant::now();
     }
 }
 

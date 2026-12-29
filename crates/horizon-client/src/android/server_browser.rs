@@ -9,6 +9,11 @@
 //! reported, and a server that does not answer reads as offline rather than a
 //! made-up number.
 //!
+//! That same ping carries the server's own icon, a 64x64 PNG in base64. It is
+//! decoded once per address on the ping's thread and kept here, so the row can
+//! draw the server's real logo instead of the initials it falls back to while
+//! the icon is missing.
+//!
 //! The addresses below come from public Indian server lists (a top-ten list
 //! published in August 2025, cross-checked against the servers' own listing
 //! pages). They are a starting point, not a promise: servers move, and this
@@ -24,7 +29,7 @@ pub struct IndiaServer {
     pub name: &'static str,
     /// `host` or `host:port`, exactly as the game's Direct Connect box takes it.
     pub address: &'static str,
-    /// What the server is known for. Shown in the expanded list.
+    /// What the server is known for; the search box matches it as well.
     pub note: &'static str,
     /// Two letters for the row's tile, so a row reads without loading an icon.
     pub badge: &'static str,
@@ -170,11 +175,33 @@ pub fn looks_like_address(query: &str) -> bool {
         })
 }
 
+/// A server's own icon: 64x64 RGBA, decoded from the base64 PNG its status
+/// ping sent. Shared by `Arc`, so a frame clones a pointer and never the pixels.
+pub type Icon = Arc<Vec<u8>>;
+
+/// The most icons kept. The list is ten rows; the cap is what stops a longer
+/// list, or a refresh of a different one, from growing the cache without bound.
+const MAX_ICONS: usize = 16;
+
+/// `FaviconTexture.upload`: a PNG of exactly 64x64 pixels, else no icon. Run
+/// once per address, on the ping's own thread, so drawing only reads finished
+/// pixels and never decodes an image.
+fn icon_pixels(png: &[u8]) -> Option<Icon> {
+    crate::hud::decode_bytes(png)
+        .ok()
+        .filter(|(w, h, _)| *w == 64 && *h == 64)
+        .map(|(_, _, pixels)| Arc::new(pixels))
+}
+
 /// The pings behind the list. Cheap to keep for the life of the launcher: it
 /// holds one map of answers and spawns a thread per stale row.
 pub struct Browser {
     /// `address -> (status, when that status was set)`.
     answers: Arc<Mutex<HashMap<&'static str, (Status, Instant)>>>,
+    /// `address -> the icon its ping sent`, `None` for a server that answered
+    /// without a usable one. An address is decoded once: a later ping of the
+    /// same server keeps the pixels already here.
+    icons: Arc<Mutex<HashMap<&'static str, Option<Icon>>>>,
 }
 
 impl Default for Browser {
@@ -187,7 +214,20 @@ impl Browser {
     pub fn new() -> Self {
         Self {
             answers: Arc::new(Mutex::new(HashMap::new())),
+            icons: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    /// The icon this server's last ping carried, or `None` while it has none:
+    /// no answer yet, a server that sends no favicon, or a ping still out. The
+    /// row draws its initials badge for `None`.
+    pub fn icon(&self, address: &str) -> Option<Icon> {
+        self.icons
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(address)
+            .cloned()
+            .flatten()
     }
 
     /// The row's status as of now, without pinging.
@@ -229,12 +269,24 @@ impl Browser {
                 answers.insert(address, (Status::Pinging, Instant::now()));
             }
             let answers = self.answers.clone();
+            let icons = self.icons.clone();
             let spawned = std::thread::Builder::new()
                 .name("horizon-server-ping".into())
                 .spawn(move || {
-                    let status = ping(address);
-                    let mut answers = answers.lock().unwrap_or_else(|e| e.into_inner());
-                    answers.insert(address, (status, Instant::now()));
+                    let (status, favicon) = ping(address);
+                    answers
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(address, (status, Instant::now()));
+                    // The icon is decoded here, off the drawing thread, and
+                    // only for a server that has none yet.
+                    if let Some(png) = favicon {
+                        let mut icons = icons.lock().unwrap_or_else(|e| e.into_inner());
+                        let have_pixels = matches!(icons.get(address), Some(Some(_)));
+                        if !have_pixels && icons.len() < MAX_ICONS {
+                            icons.insert(address, icon_pixels(&png));
+                        }
+                    }
                 });
             if spawned.is_err() {
                 // No thread: leave the row unknown so a later frame tries again.
@@ -245,8 +297,9 @@ impl Browser {
     }
 }
 
-/// One status handshake, read the way the multiplayer list reads it.
-fn ping(address: &'static str) -> Status {
+/// One status handshake, read the way the multiplayer list reads it: the
+/// players object for the count, and the base64 PNG in `favicon` for the icon.
+fn ping(address: &'static str) -> (Status, Option<Vec<u8>>) {
     match horizon_client::net::ping(address, TIMEOUT) {
         Ok((json, _)) => {
             let players = json.get("players").and_then(|p| p.as_object());
@@ -255,12 +308,13 @@ fn ping(address: &'static str) -> Status {
                     .and_then(|p| p.get(key))
                     .and_then(serde_json::Value::as_i64)
             };
-            Status::Online {
+            let status = Status::Online {
                 online: count("online"),
                 max: count("max"),
-            }
+            };
+            (status, crate::multiplayer::favicon_bytes(&json))
         }
-        Err(_) => Status::Offline,
+        Err(_) => (Status::Offline, None),
     }
 }
 

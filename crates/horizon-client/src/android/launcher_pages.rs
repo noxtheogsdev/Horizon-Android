@@ -16,6 +16,10 @@ thread_local! {
     static SLIDER_TRACK_TARGETS: std::cell::RefCell<Vec<([f32; 4], Action, f32, f32)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// A server icon's own size in pixels: the status ping's favicon is a 64x64
+/// PNG, the same size vanilla's server list uploads.
+const SERVER_ICON_SIZE: u32 = 64;
+
 /// Centralized dynamic theme accessors backed by `horizon_client::ui_theme::active_theme()`.
 #[inline]
 fn my3_bg() -> u32 {
@@ -282,8 +286,6 @@ pub(super) enum Action {
     JoinTypedAddress,
     /// Ping the server list again now.
     ServerRefresh,
-    /// Show every listed server, or go back to the rows that fit.
-    ToggleServerList,
     ShaderSource(crate::shader_catalog::Origin),
     ModSource(crate::shader_catalog::Origin),
     SetCompilerMode(crate::catalog::CompilerMode),
@@ -1264,6 +1266,7 @@ impl Launcher {
         SLIDER_TRACK_TARGETS.with(|t| t.borrow_mut().clear());
         self.list_targets.clear();
         self.list_view = None;
+        self.list_view_x = None;
 
         // Fullscreen MCPE + GoyControl Editor with Draggable Floating Menu Pod
         if let Some(tc) = &mut self.control_editor {
@@ -2189,8 +2192,11 @@ impl Launcher {
             let height = bottom - top;
             let thumb = (height * height / (height + maximum)).max(20.0).min(height);
             let y = top + (height - thumb) * (scroll / maximum).clamp(0.0, 1.0);
-            ui.rounded(w - 10.0, top, 4.0, height, 2.0, my3_border());
-            ui.rounded(w - 10.0, y, 4.0, thumb, 2.0, my3_muted());
+            // The bar sits on the right edge of the list it belongs to, not of
+            // the screen: the Play screen's server list is one column of two.
+            let bar_x = self.list_view_x.map_or(w, |[_, right]| right) - 10.0;
+            ui.rounded(bar_x, top, 4.0, height, 2.0, my3_border());
+            ui.rounded(bar_x, y, 4.0, thumb, 2.0, my3_muted());
         }
         if self.catalog.fm_modal.is_some() {
             self.draw_fm_modal(&mut ui, w, h, ime_top_dp);
@@ -7475,10 +7481,6 @@ impl Launcher {
                 }
             }
             Some(Action::ServerRefresh) => self.servers.forget(),
-            Some(Action::ToggleServerList) => {
-                self.server_list_expanded = !self.server_list_expanded;
-                self.catalog.scroll = 0.0;
-            }
             Some(Action::WardrobeKind(cape)) => {
                 self.wardrobe.set_tab(cape);
                 self.catalog.scroll = 0.0;
@@ -8364,6 +8366,23 @@ impl Launcher {
         Ui::mobile(&gui.atlas, &mut batch, (0.0, 0.0)).density
     }
 
+    /// The scroll limit of the list whose band holds `(x, y)` dp, when a touch
+    /// that starts there belongs to that list. A list that spans the screen only
+    /// has to hold the y; the Play screen's server list is one column of two, so
+    /// a drag that starts on the cards beside it must leave the list alone.
+    fn in_list_band(&self, x: f32, y: f32) -> Option<f32> {
+        let [top, bottom, maximum] = self.list_view?;
+        if y < top || y > bottom {
+            return None;
+        }
+        if let Some([left, right]) = self.list_view_x
+            && (x < left || x > right)
+        {
+            return None;
+        }
+        Some(maximum)
+    }
+
     pub(super) fn touch_event(&mut self, events: &ActiveEventLoop, t: Touch) -> Result<()> {
         if self.catalog.page == Page::Skins
             && !self.login.visible
@@ -8458,6 +8477,8 @@ impl Launcher {
                     self.apply_slider_fraction(action, frac);
                 } else {
                     ACTIVE_SLIDER_DRAG.with(|c| c.set(None));
+                    self.fling = None;
+                    self.velocity.stop();
                     self.drag = Some(super::gesture::Drag::new(t.location.x, t.location.y));
                 }
             }
@@ -8467,19 +8488,25 @@ impl Launcher {
                     self.apply_slider_fraction(action, frac);
                 } else {
                     let density_f64 = density as f64;
+                    let mut delta = 0.0;
+                    let mut moved = false;
+                    let mut origin = (0.0, 0.0);
                     if let Some(drag) = &mut self.drag {
-                        let delta = drag.update(t.location.x, t.location.y, density_f64);
-                        if drag.moved {
-                            if let Some(chooser) = &mut self.chooser {
-                                chooser.scroll = (chooser.scroll + delta).max(0.0);
-                            } else if let Some(modal) = &mut self.catalog.project_modal {
-                                modal.scroll = (modal.scroll + delta).max(0.0);
-                            } else if self
-                                .list_view
-                                .is_some_and(|view| drag.origin_y() / density_f64 >= view[0] as f64)
-                            {
-                                self.catalog.scroll = (self.catalog.scroll + delta).max(0.0);
-                            }
+                        delta = drag.update(t.location.x, t.location.y, density_f64);
+                        moved = drag.moved;
+                        origin = (
+                            (drag.origin_x() / density_f64) as f32,
+                            (drag.origin_y() / density_f64) as f32,
+                        );
+                    }
+                    if moved {
+                        self.velocity.sample(delta);
+                        if let Some(chooser) = &mut self.chooser {
+                            chooser.scroll = (chooser.scroll + delta).max(0.0);
+                        } else if let Some(modal) = &mut self.catalog.project_modal {
+                            modal.scroll = (modal.scroll + delta).max(0.0);
+                        } else if let Some(maximum) = self.in_list_band(origin.0, origin.1) {
+                            self.catalog.scroll = (self.catalog.scroll + delta).clamp(0.0, maximum);
                         }
                     }
                 }
@@ -8487,9 +8514,21 @@ impl Launcher {
             TouchPhase::Ended => {
                 if ACTIVE_SLIDER_DRAG.with(|c| c.take()).is_some() {
                     self.drag = None;
-                } else if self.drag.take().is_some_and(|drag| !drag.moved) {
-                    self.activate(events)?;
+                } else if let Some(drag) = self.drag.take() {
+                    if !drag.moved {
+                        self.activate(events)?;
+                    } else {
+                        let density = density as f64;
+                        let origin = (
+                            (drag.origin_x() / density) as f32,
+                            (drag.origin_y() / density) as f32,
+                        );
+                        if self.in_list_band(origin.0, origin.1).is_some() {
+                            self.fling = super::gesture::Fling::new(self.velocity.speed());
+                        }
+                    }
                 }
+                self.velocity.stop();
             }
             TouchPhase::Cancelled => {
                 ACTIVE_SLIDER_DRAG.with(|c| c.set(None));
@@ -8721,8 +8760,10 @@ impl Launcher {
     }
 
     /// "India", the count, the refresh, the rows, and the row that joins an
-    /// address typed into the search box. Collapsed, it shows the rows that
-    /// fit; "See all" hands it the whole column and a scroll.
+    /// address typed into the search box. The list is the one thing on this
+    /// screen that scrolls: a drag inside it moves the rows, a fling keeps them
+    /// going after the finger lifts, and the bar on its right says how far down
+    /// the list you are.
     fn feather_servers(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, h: f32) {
         self.servers.refresh();
         let query = self.catalog.server_query.clone();
@@ -8763,33 +8804,42 @@ impl Launcher {
         let row_h = 54.0;
         let row_gap = 8.0;
         let list_top = y + header_h;
-        let footer_h = 24.0;
-        let footer_y = y + h - footer_h;
-        let list_h = (footer_y - list_top - 4.0).max(row_h);
+        let list_bottom = y + h;
 
-        // An address in the search box is something to join, not to filter by.
+        // An address in the search box is something to join, not to filter by;
+        // it takes the first row of the list's band and the rows start below it.
         let join_row = server_browser::looks_like_address(&typed);
         let join_h = if join_row { row_h + row_gap } else { 0.0 };
-        let visible_h = (list_h - join_h).max(row_h);
+        let rows_top = list_top + join_h;
+        let visible_h = (list_bottom - rows_top).max(row_h);
         let row_step = row_h + row_gap;
         let total = rows.len() as f32 * row_step - row_gap;
         let max_scroll = (total - visible_h).max(0.0);
-        let expanded = self.server_list_expanded && max_scroll > 0.0;
-        let scroll = if expanded {
-            self.catalog.scroll.min(max_scroll)
+
+        // A fling from the last touch keeps the rows moving between frames and
+        // comes to rest at either end of the list.
+        if let Some(fling) = &mut self.fling {
+            let running = fling.step(&mut self.catalog.scroll, max_scroll);
+            if !running {
+                self.fling = None;
+            }
+        }
+        self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+
+        // The list claims this band for the launcher's touch drag, so a drag
+        // that starts on the rows scrolls them, and one that starts on the
+        // cards beside them leaves the list alone.
+        if max_scroll > 0.0 {
+            self.list_view = Some([rows_top, rows_top + visible_h, max_scroll]);
+            self.list_view_x = Some([x, x + w]);
         } else {
-            0.0
-        };
-        self.catalog.scroll = scroll;
-        if expanded {
-            // The launcher's touch drag scrolls whatever list claims this band.
-            self.list_view = Some([list_top, list_top + visible_h, max_scroll]);
+            self.fling = None;
         }
 
-        ui.set_clip(Some([x, list_top, w, visible_h]));
+        ui.set_clip(Some([x, rows_top, w, visible_h]));
         for (index, server) in rows.iter().enumerate() {
-            let row_y = list_top + index as f32 * row_step - scroll;
-            if row_y + row_h < list_top || row_y > list_top + visible_h {
+            let row_y = rows_top + index as f32 * row_step - self.catalog.scroll;
+            if row_y + row_h < rows_top || row_y > rows_top + visible_h {
                 continue;
             }
             let position = server_browser::INDIA
@@ -8859,29 +8909,12 @@ impl Launcher {
             self.targets.push((connect, Action::JoinTypedAddress));
         }
 
-        if max_scroll > 0.0 {
-            let label = if expanded {
-                "Show fewer servers"
-            } else {
-                "See all Indian servers"
-            };
-            let label_w = ui.measure(Face::Medium, 12.0, label) + 22.0;
-            ui.text(
-                Face::Medium,
-                12.0,
-                x,
-                footer_y + 4.0,
-                my3_accent(),
-                &format!("{label} →"),
-            );
-            self.targets
-                .push(([x, footer_y, label_w, 20.0], Action::ToggleServerList));
-        } else if rows.is_empty() {
+        if rows.is_empty() {
             ui.text(
                 Face::Regular,
                 12.0,
                 x,
-                footer_y + 4.0,
+                rows_top + 4.0,
                 my3_muted(),
                 "No server matches that search.",
             );
@@ -8901,23 +8934,38 @@ impl Launcher {
         ui.rounded(x, y, w, h, 10.0, my3_card_bg());
         ui.stroke_rounded(x, y, w, h, 10.0, 1.5, my3_card_border());
         let tile = 34.0;
-        ui.rounded(
-            x + 10.0,
-            y + (h - tile) * 0.5,
-            tile,
-            tile,
-            9.0,
-            my3_accent_soft(),
-        );
-        let badge_w = ui.measure(Face::SemiBold, 11.5, server.badge);
-        ui.text(
-            Face::SemiBold,
-            11.5,
-            x + 10.0 + (tile - badge_w) * 0.5,
-            y + (h - 16.0) * 0.5,
-            my3_accent(),
-            server.badge,
-        );
+        let tile_x = x + 10.0;
+        let tile_y = y + (h - tile) * 0.5;
+        ui.rounded(tile_x, tile_y, tile, tile, 9.0, my3_accent_soft());
+        // The server's own 64x64 icon, once its ping has brought one: drawn
+        // rounded into the same tile, over the badge it is replacing. Until
+        // then (and for a server that sends no icon) the initials hold the row,
+        // so nothing looks broken while the icons load.
+        let icon = self.servers.icon(server.address);
+        let mut drew_icon = false;
+        if let Some(rgba) = &icon {
+            drew_icon = ui.image(
+                &format!("server-icon:{}", server.address),
+                SERVER_ICON_SIZE,
+                SERVER_ICON_SIZE,
+                rgba,
+                tile_x,
+                tile_y,
+                tile,
+                tile,
+            );
+        }
+        if !drew_icon {
+            let badge_w = ui.measure(Face::SemiBold, 11.5, server.badge);
+            ui.text(
+                Face::SemiBold,
+                11.5,
+                tile_x + (tile - badge_w) * 0.5,
+                y + (h - 16.0) * 0.5,
+                my3_accent(),
+                server.badge,
+            );
+        }
 
         let connect_w = 88.0;
         let connect = [x + w - connect_w - 10.0, y + (h - 30.0) * 0.5, connect_w, 30.0];

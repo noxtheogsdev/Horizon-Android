@@ -169,8 +169,9 @@ fn icon_pixels(png: &[u8]) -> Option<Arc<Vec<u8>>> {
         .filter(|(w, h, _)| *w == 64 && *h == 64)
         .map(|(_, _, p)| Arc::new(p))
 }
-/// `ServerStatus.Favicon.CODEC`: a base64 PNG behind the data URL prefix.
-fn favicon_bytes(json: &serde_json::Value) -> Option<Vec<u8>> {
+/// `ServerStatus.Favicon.CODEC`: a base64 PNG behind the data URL prefix. The
+/// Android launcher's server list reads the same field from the same ping.
+pub(crate) fn favicon_bytes(json: &serde_json::Value) -> Option<Vec<u8>> {
     let url = json["favicon"].as_str()?;
     let base64 = url
         .strip_prefix("data:image/png;base64,")?

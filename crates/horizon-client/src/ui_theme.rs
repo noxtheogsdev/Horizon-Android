@@ -94,6 +94,16 @@ impl Face {
     pub const Semibold: Self = Self::SemiBold;
 }
 
+/// Which typeface a line is set in. [`Family::Pixel`] is the Minecraft pixel
+/// face the game's own menus and overlays use; [`Family::Sans`] is the design
+/// system's interface sans (`docs/design-system.md`), which the launcher's
+/// screens ask for so their text reads as text at phone sizes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Family {
+    Pixel,
+    Sans,
+}
+
 /// Vector icons used by the Material You 3 Android launcher navigation rail,
 /// top bar, and progress controls.
 static ANDROID_DPI_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -154,43 +164,67 @@ pub enum Icon {
 }
 
 struct Fonts {
-    faces: [FontRef<'static>; 4],
+    /// Monocraft: the game's pixel face, one entry per [`Face`].
+    pixel: [FontRef<'static>; 4],
+    /// Geist: the design system's interface sans, one entry per [`Face`].
+    sans: [FontRef<'static>; 4],
 }
 impl Fonts {
     fn load() -> Self {
         let f = |b: &'static [u8]| FontRef::try_from_slice(b).expect("bundled font");
         // `horizon_theme::fonts::PIXEL_*` aliases the bundled Monocraft v4.2.1 Minecraft
         // pixel typeface (SIL OFL 1.1) across Regular, SemiBold, Bold, and Mono faces.
+        // `GEIST_*` is the interface sans the design system bundles for the launcher
+        // (SIL OFL 1.1, `fonts/OFL-Geist.txt`); the launcher asks for it by name, and
+        // the game's own overlays keep the pixel face.
         Self {
-            faces: [
+            pixel: [
                 f(horizon_theme::fonts::PIXEL_MEDIUM),
                 f(horizon_theme::fonts::PIXEL_SEMIBOLD),
                 f(horizon_theme::fonts::PIXEL_BOLD),
                 f(horizon_theme::fonts::PIXEL_MEDIUM),
             ],
+            sans: [
+                f(horizon_theme::fonts::GEIST_REGULAR),
+                f(horizon_theme::fonts::GEIST_MEDIUM),
+                f(horizon_theme::fonts::GEIST_SEMIBOLD),
+                f(horizon_theme::fonts::GEIST_MONO),
+            ],
         }
     }
-    fn face(&self, f: Face) -> &FontRef<'static> {
-        &self.faces[f as usize]
+    fn face(&self, family: Family, f: Face) -> &FontRef<'static> {
+        match family {
+            Family::Pixel => &self.pixel[f as usize],
+            Family::Sans => &self.sans[f as usize],
+        }
     }
-    /// The ab_glyph scale for an em size in physical pixels, optically calibrated
-    /// for Monocraft's 6x9 Minecraft pixel grid (`units_per_em = 1080`, `ascent = 1200`)
-    /// and snapped to exact 9px grid multiples when within ±1.5px so pixel strokes
-    /// lock 1:1 onto physical screen pixels without subpixel blur.
-    fn scale(&self, f: Face, px: f32) -> PxScale {
-        let font = self.face(f);
+    /// The ab_glyph scale for an em size in physical pixels. The pixel face is
+    /// optically calibrated for Monocraft's 6x9 Minecraft grid (`units_per_em = 1080`,
+    /// `ascent = 1200`) and snapped to exact 9px multiples when within ±1.5px so pixel
+    /// strokes lock 1:1 onto physical screen pixels without subpixel blur. The sans is
+    /// an ordinary outline face: its em is the size the layout asked for (Geist's cap
+    /// height, 0.71 em, matches Monocraft's at the same nominal size, so a screen that
+    /// switches family keeps its optical weight) and its strokes stay anti-aliased.
+    fn scale(&self, family: Family, f: Face, px: f32) -> PxScale {
+        let font = self.face(family, f);
         let upem = font.units_per_em().unwrap_or(1000.0);
-        let mut em_px = (px * 0.88).max(7.0);
-        let nearest_grid = (em_px / 9.0).round() * 9.0;
-        if nearest_grid >= 9.0 && (em_px - nearest_grid).abs() <= 1.5 {
-            em_px = nearest_grid;
-        }
+        let em_px = match family {
+            Family::Pixel => {
+                let mut em_px = (px * 0.88).max(7.0);
+                let nearest_grid = (em_px / 9.0).round() * 9.0;
+                if nearest_grid >= 9.0 && (em_px - nearest_grid).abs() <= 1.5 {
+                    em_px = nearest_grid;
+                }
+                em_px
+            }
+            Family::Sans => px,
+        };
         PxScale::from(em_px * font.height_unscaled() / upem)
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Key {
-    Glyph(Face, u16, u16),
+    Glyph(Family, Face, u16, u16),
     /// A quarter disc (`0`) or a quarter ring of `(radius_px, thickness_px)`.
     Corner(u16, u16),
     /// A supersampled vector icon at this pixel size.
@@ -854,15 +888,22 @@ impl Cache {
             h,
         })
     }
-    fn glyph(&mut self, atlas: &HudAtlas, face: Face, id: ab_glyph::GlyphId, px: f32) -> Cached {
+    fn glyph(
+        &mut self,
+        atlas: &HudAtlas,
+        family: Family,
+        face: Face,
+        id: ab_glyph::GlyphId,
+        px: f32,
+    ) -> Cached {
         let size = px.round().clamp(8.0, 512.0) as u16;
-        let key = Key::Glyph(face, id.0, size);
+        let key = Key::Glyph(family, face, id.0, size);
         if let Some(c) = self.entries.get(&key) {
             return *c;
         }
-        let scale = self.fonts.scale(face, f32::from(size));
+        let scale = self.fonts.scale(family, face, f32::from(size));
         let glyph = id.with_scale_and_position(scale, ab_glyph::point(0.0, 0.0));
-        let made = match self.fonts.face(face).outline_glyph(glyph) {
+        let made = match self.fonts.face(family, face).outline_glyph(glyph) {
             Some(outline) => {
                 let b = outline.px_bounds();
                 let (w, h) = (b.width() as u32, b.height() as u32);
@@ -874,9 +915,13 @@ impl Cache {
                 });
                 // Crisp pixel-font coverage shaping: suppress faint subpixel fringe
                 // while locking solid strokes to full opacity for razor-sharp readability.
-                for a in &mut alpha {
-                    let t = ((*a - 0.16) / 0.54).clamp(0.0, 1.0);
-                    *a = t * t * (3.0 - 2.0 * t);
+                // A sans has real anti-aliased edges to keep, so it is left as rasterized:
+                // boosting its coverage would fatten the stems and blur small sizes.
+                if family == Family::Pixel {
+                    for a in &mut alpha {
+                        let t = ((*a - 0.16) / 0.54).clamp(0.0, 1.0);
+                        *a = t * t * (3.0 - 2.0 * t);
+                    }
                 }
                 Cached {
                     rect: self.upload(atlas, w, h, &alpha),
@@ -1056,6 +1101,9 @@ pub struct Ui<'a> {
     pub cursor: (f32, f32),
     /// Physical pixels per dp.
     pub density: f32,
+    /// The typeface this frame's text is set in ([`Family::Pixel`] unless the
+    /// screen asks for [`Ui::sans`]).
+    pub family: Family,
     scale: f32,
     clip: Option<[f32; 4]>,
     /// Optional page/view entrance progress (`0.0..=1.0`) for spatial staggered choreography.
@@ -1075,12 +1123,21 @@ impl<'a> Ui<'a> {
             h: ph / density,
             cursor: (cursor.0 * scale / density, cursor.1 * scale / density),
             density,
+            family: Family::Pixel,
             scale,
             clip: None,
             page_anim: 1.0,
             stagger_origin: [0.0, 0.0],
             batch,
         }
+    }
+
+    /// Set this frame's text in the design system's interface sans
+    /// ([`Family::Sans`]) instead of the game's pixel face. The launcher's
+    /// screens ask for it; the game's own overlays keep the pixel face.
+    pub fn sans(mut self) -> Self {
+        self.family = Family::Sans;
+        self
     }
 
     /// Configures spatial staggered entrance choreography for elements inside `(origin_x.., origin_y..)`.
@@ -1164,8 +1221,14 @@ impl<'a> Ui<'a> {
 
     /// Snap logical font size in dp to whole integer physical pixels so pixel
     /// glyphs never rasterize at blurry fractional sizes and atlas usage stays lean.
+    /// The sans holds the design system's smallest step (`micro`, 11) as a floor:
+    /// an outline face below that stops reading as text on a phone.
     #[inline]
     fn snap_font_px(&self, size: f32) -> f32 {
+        let size = match self.family {
+            Family::Pixel => size,
+            Family::Sans => size.max(11.0),
+        };
         (size * self.density).round().max(8.0)
     }
 
@@ -1175,9 +1238,10 @@ impl<'a> Ui<'a> {
         }
         let px = self.snap_font_px(size);
         let max_px = width * self.density;
+        let family = self.family;
         with_cache(self.atlas, |cache| {
-            let font = cache.fonts.face(face);
-            let scaled = font.as_scaled(cache.fonts.scale(face, px));
+            let font = cache.fonts.face(family, face);
+            let scaled = font.as_scaled(cache.fonts.scale(family, face, px));
             let mut total = 0.0;
             let mut prev = None;
             for ch in text.chars() {
@@ -2368,9 +2432,10 @@ impl<'a> Ui<'a> {
     /// The advance of `text` in dp.
     pub fn measure(&self, face: Face, size: f32, text: &str) -> f32 {
         let px = self.snap_font_px(size);
+        let family = self.family;
         with_cache(self.atlas, |c| {
-            let font = c.fonts.face(face);
-            let scaled = font.as_scaled(c.fonts.scale(face, px));
+            let font = c.fonts.face(family, face);
+            let scaled = font.as_scaled(c.fonts.scale(family, face, px));
             let mut w = 0.0;
             let mut prev = None;
             for ch in text.chars() {
@@ -2410,15 +2475,16 @@ impl<'a> Ui<'a> {
         let box_px = (line * self.density).round();
         let atlas = self.atlas;
         let density = self.density;
+        let family = self.family;
         if text.is_empty() {
             return 0.0;
         }
         let mut quads = with_cache(atlas, |c| std::mem::take(&mut c.glyph_scratch));
         quads.clear();
         let width = with_cache(atlas, |c| {
-            let scale = c.fonts.scale(face, px);
+            let scale = c.fonts.scale(family, face, px);
             let (ascent, descent) = {
-                let f = c.fonts.face(face).as_scaled(scale);
+                let f = c.fonts.face(family, face).as_scaled(scale);
                 (f.ascent(), f.descent())
             };
             let baseline = (y0 + ((box_px - (ascent - descent)) / 2.0 + ascent)).round();
@@ -2426,14 +2492,14 @@ impl<'a> Ui<'a> {
             let mut prev = None;
             for ch in text.chars() {
                 let (id, advance, kern) = {
-                    let font = c.fonts.face(face);
+                    let font = c.fonts.face(family, face);
                     let id = font.glyph_id(ch);
                     let f = font.as_scaled(scale);
                     (id, f.h_advance(id), prev.map_or(0.0, |p| f.kern(p, id)))
                 };
                 pen += kern;
                 if real && !ch.is_whitespace() {
-                    let g = c.glyph(atlas, face, id, px);
+                    let g = c.glyph(atlas, family, face, id, px);
                     if let Some(rect) = g.rect {
                         quads.push(((pen + g.left).round(), (baseline + g.top).round(), rect));
                     }
@@ -2445,8 +2511,10 @@ impl<'a> Ui<'a> {
         });
         // Authentic Minecraft crisp pixel drop-shadow for light/bright text so labels
         // pop cleanly over both dark panels and translucent world/panorama backdrops.
+        // The pixel face needs it; an outline face gets a smeared double edge from it,
+        // and the launcher's text sits on opaque plates, so the sans goes without.
         let a_u8 = (color >> 24) & 0xff;
-        if a_u8 >= 96 {
+        if a_u8 >= 96 && family == Family::Pixel {
             let r = (color & 0xff) as f32 / 255.0;
             let g = ((color >> 8) & 0xff) as f32 / 255.0;
             let b = ((color >> 16) & 0xff) as f32 / 255.0;
@@ -4527,10 +4595,10 @@ mod tests {
         let atlas = HudAtlas::build(Path::new("/nonexistent/horizon-test-assets")).unwrap();
         reset_atlas();
         let draw = |cache: &mut Cache| {
-            let glyph = cache.fonts.face(Face::Regular).glyph_id('A');
+            let glyph = cache.fonts.face(Family::Pixel, Face::Regular).glyph_id('A');
             assert!(
                 cache
-                    .glyph(&atlas, Face::Regular, glyph, 16.0)
+                    .glyph(&atlas, Family::Pixel, Face::Regular, glyph, 16.0)
                     .rect
                     .is_some()
             );
@@ -4548,6 +4616,22 @@ mod tests {
             assert_eq!(a.rgba, b.rgba);
         }
         reset_atlas();
+    }
+
+    /// The launcher asks for the sans by name, so every face it can ask for has to
+    /// parse, and the characters the launcher actually prints have to be in the font
+    /// rather than a .notdef box (the pixel face and Geist are both bundled).
+    #[test]
+    fn the_launcher_sans_parses_and_covers_the_text_the_launcher_prints() {
+        let fonts = Fonts::load();
+        for face in [Face::Regular, Face::Medium, Face::SemiBold, Face::Mono] {
+            let font = fonts.face(Family::Sans, face);
+            assert!(font.units_per_em().is_some(), "{face:?} is not a font");
+        }
+        let regular = fonts.face(Family::Sans, Face::Regular);
+        for ch in "Horizon 0123456789 /·•…×–—°→↑○●›".chars() {
+            assert!(regular.glyph_id(ch).0 != 0, "{ch:?} is missing from the sans");
+        }
     }
 
     #[test]

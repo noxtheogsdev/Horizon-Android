@@ -1075,7 +1075,9 @@ impl ApplicationHandler for Launcher {
                 || self.session_worker.is_some()
                 || self.catalog.busy()
                 || self.drag.is_some()
-                || self.fling.is_some()
+                // A fling only paces frames while the list it belongs to is on
+                // screen; elsewhere it would keep redrawing a still page.
+                || (self.fling.is_some() && self.catalog.page == Page::Play)
                 || self.login.pending()
                 || self.control_editor.is_some()
                 || self

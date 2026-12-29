@@ -7456,6 +7456,7 @@ impl Launcher {
                 }
                 self.catalog.page = page;
                 self.catalog.scroll = 0.0;
+                self.fling = None;
                 self.error = None;
                 self.catalog.offset = 0;
                 self.catalog.browse(&self.home);

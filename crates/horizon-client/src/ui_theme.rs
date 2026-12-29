@@ -3780,7 +3780,7 @@ impl ThemePreset {
         match self {
             Self::ObsidianViolet => "Signature Horizon dark violet",
             Self::CyberCyan => "Deep slate with electric cyan",
-            Self::EmeraldForest => "Woodland moss with emerald mint",
+            Self::EmeraldForest => "Feather dark with a mint green accent",
             Self::CrimsonEmber => "Obsidian ruby with warm coral",
             Self::SolarGold => "Dark bronze with radiant amber",
             Self::SakuraRose => "Twilight plum with blossom pink",
@@ -3799,7 +3799,7 @@ impl ThemePreset {
                 0x0C131F, 0x152033, 0x38BDF8, 0x0D1B2E, 0x102942, 0x09101B, false,
             ),
             Self::EmeraldForest => (
-                0x0D1714, 0x152620, 0x34D399, 0x0F231C, 0x163329, 0x0A120F, false,
+                0x181A1C, 0x24272B, 0x3EDC74, 0x12251A, 0x17321F, 0x0D1912, false,
             ),
             Self::CrimsonEmber => (
                 0x191013, 0x26181D, 0xF87171, 0x261219, 0x361922, 0x120B0E, false,
@@ -3950,13 +3950,13 @@ impl Default for LauncherThemeConfig {
             preset: ThemePreset::EmeraldForest,
             appearance: ThemeAppearance::Dark,
             background_mode: BackgroundMode::Solid,
-            custom_bg_hex: "#0D1714".into(),
-            custom_surface_hex: "#152620".into(),
-            custom_accent_hex: "#34D399".into(),
+            custom_bg_hex: "#181A1C".into(),
+            custom_surface_hex: "#24272B".into(),
+            custom_accent_hex: "#3EDC74".into(),
             gradient_direction: GradientDirection::DiagonalDown,
-            gradient_start_hex: "#0F231C".into(),
-            gradient_mid_hex: "#163329".into(),
-            gradient_end_hex: "#0A120F".into(),
+            gradient_start_hex: "#12251A".into(),
+            gradient_mid_hex: "#17321F".into(),
+            gradient_end_hex: "#0D1912".into(),
             gradient_mid_pos: 0.50,
             use_three_stops: true,
         }
@@ -4118,13 +4118,19 @@ impl LauncherThemeConfig {
         } else {
             self.appearance == ThemeAppearance::Light || preset_light
         };
+        // A preset owns its colours: the hex fields are the Custom preset's
+        // settings, and `apply_preset` copies a preset's palette into them only
+        // so the editor opens on the values it is showing. Reading the preset's
+        // own palette keeps a preset looking like itself after its colours are
+        // retuned, instead of holding the values a previous build wrote.
+        let custom = self.preset == ThemePreset::Custom;
 
-        let mut bg_rgb = if self.preset == ThemePreset::Custom {
+        let mut bg_rgb = if custom {
             parse_hex_color(&self.custom_bg_hex).unwrap_or(def_bg)
         } else if is_light && self.preset != ThemePreset::DaylightFrost {
             blend_rgb(0xF4F2FA, def_acc, 0.06)
         } else {
-            parse_hex_color(&self.custom_bg_hex).unwrap_or(def_bg)
+            def_bg
         };
 
         // Ensure background matches light/dark appearance mode if user toggled appearance
@@ -4134,7 +4140,11 @@ impl LauncherThemeConfig {
             bg_rgb = def_bg;
         }
 
-        let mut accent_rgb = parse_hex_color(&self.custom_accent_hex).unwrap_or(def_acc);
+        let mut accent_rgb = if custom {
+            parse_hex_color(&self.custom_accent_hex).unwrap_or(def_acc)
+        } else {
+            def_acc
+        };
         // Protect accent legibility against background
         if is_light && rgb_luminance(accent_rgb) > 0.72 {
             accent_rgb = blend_rgb(accent_rgb, 0x1E1638, 0.45);
@@ -4145,7 +4155,11 @@ impl LauncherThemeConfig {
         let surf_rgb = if is_light {
             blend_rgb(bg_rgb, 0xFFFFFF, 0.72)
         } else {
-            let candidate = parse_hex_color(&self.custom_surface_hex).unwrap_or(def_surf);
+            let candidate = if custom {
+                parse_hex_color(&self.custom_surface_hex).unwrap_or(def_surf)
+            } else {
+                def_surf
+            };
             if rgb_luminance(candidate) > 0.55 {
                 blend_rgb(bg_rgb, 0xFFFFFF, 0.07)
             } else {
@@ -4153,9 +4167,21 @@ impl LauncherThemeConfig {
             }
         };
 
-        let gs_rgb = parse_hex_color(&self.gradient_start_hex).unwrap_or(def_gs);
-        let gm_rgb = parse_hex_color(&self.gradient_mid_hex).unwrap_or(def_gm);
-        let ge_rgb = parse_hex_color(&self.gradient_end_hex).unwrap_or(def_ge);
+        let gs_rgb = if custom {
+            parse_hex_color(&self.gradient_start_hex).unwrap_or(def_gs)
+        } else {
+            def_gs
+        };
+        let gm_rgb = if custom {
+            parse_hex_color(&self.gradient_mid_hex).unwrap_or(def_gm)
+        } else {
+            def_gm
+        };
+        let ge_rgb = if custom {
+            parse_hex_color(&self.gradient_end_hex).unwrap_or(def_ge)
+        } else {
+            def_ge
+        };
         let (gs_adj, gm_adj, ge_adj) = if is_light {
             (
                 if rgb_luminance(gs_rgb) < 0.45 {

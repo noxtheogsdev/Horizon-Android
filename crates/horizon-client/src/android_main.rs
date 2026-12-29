@@ -58,6 +58,8 @@ mod platform;
 mod proxy;
 #[path = "android/search_queue.rs"]
 mod search_queue;
+#[path = "android/server_browser.rs"]
+mod server_browser;
 #[path = "android/secure_store.rs"]
 mod secure_store;
 #[path = "android/shader_catalog.rs"]

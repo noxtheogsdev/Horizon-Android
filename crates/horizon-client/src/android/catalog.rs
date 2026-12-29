@@ -697,6 +697,8 @@ pub struct Catalog {
     failed: Option<(browser::SourceId, String)>,
     pub page: Page,
     pub query: String,
+    /// The Play screen's server search box.
+    pub server_query: String,
     pub results: Vec<Project>,
     pub icons: HashMap<String, (u32, u32, Vec<u8>)>,
     pub enriched_summaries: HashMap<String, String>,
@@ -764,6 +766,7 @@ impl Catalog {
             failed: None,
             page: Page::Play,
             query: String::new(),
+            server_query: String::new(),
             results: vec![],
             icons: HashMap::new(),
             enriched_summaries: HashMap::new(),
@@ -2804,6 +2807,7 @@ impl Catalog {
             Some("theme_grad_mid") => &mut self.config.theme.gradient_mid_hex,
             Some("theme_grad_end") => &mut self.config.theme.gradient_end_hex,
             Some("installed_search") => &mut self.installed_query,
+            Some("server_search") => &mut self.server_query,
             Some("compiler_query") => &mut self.compiler_query,
             Some("fm_rename" | "fm_new_folder") => &mut self.fm_input_text,
             _ => &mut self.query,
@@ -2843,6 +2847,9 @@ impl Catalog {
                 } else if self.editing == Some("installed_search") {
                     self.editing = None;
                     self.scroll = 0.0;
+                    return;
+                } else if self.editing == Some("server_search") {
+                    self.editing = None;
                     return;
                 } else if self.editing == Some("compiler_query") {
                     self.editing = None;

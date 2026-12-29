@@ -1,6 +1,7 @@
 //! A native Rust installer and version screen, sharing the game's Vulkan renderer.
 use crate::catalog::{Catalog, Page};
 use crate::game;
+use crate::server_browser;
 #[path = "chooser.rs"]
 mod chooser;
 #[path = "launcher_gesture.rs"]
@@ -69,6 +70,13 @@ pub(super) struct Launcher {
     prepared_session: Option<PathBuf>,
     pub(super) launching: bool,
     pub(super) launch_pending_tick: bool,
+    /// The Play screen's Indian server list and the pings behind it.
+    pub(super) servers: server_browser::Browser,
+    /// A server picked on the Play screen: the next launch joins it once, and
+    /// the saved `server` setting is left alone.
+    pub(super) pending_server: Option<String>,
+    /// Whether the Play screen's server list is showing every listed server.
+    pub(super) server_list_expanded: bool,
     pub(super) diagnostics_modal_open: bool,
     focus: Option<usize>,
     diagnostic_export: Option<mpsc::Receiver<std::result::Result<String, String>>>,
@@ -269,6 +277,9 @@ impl Launcher {
             prepared_session: None,
             launching: false,
             launch_pending_tick: false,
+            servers: server_browser::Browser::new(),
+            pending_server: None,
+            server_list_expanded: false,
             diagnostics_modal_open: false,
             focus: None,
             diagnostic_export: None,
@@ -674,7 +685,10 @@ impl Launcher {
                 game_home,
                 session_file: self.prepared_session.take(),
                 offline_name: crate::catalog::truncate_player_name(&self.catalog.config.name),
-                server: self.catalog.config.server.clone(),
+                server: self
+                    .pending_server
+                    .take()
+                    .unwrap_or_else(|| self.catalog.config.server.clone()),
                 control_socket: (!crate::PUBLIC_BUILD).then(|| self.home.join("control.json")),
                 extra_arguments,
                 open_gl: self.catalog.config.renderer == crate::catalog::RendererMode::OpenGl,

@@ -276,6 +276,14 @@ pub(super) enum Action {
     PauseCatalogDownload,
     CancelCatalogDownload,
     Search,
+    /// Join the Indian server list's row `usize` on the next launch.
+    ServerConnect(usize),
+    /// Join whatever address was typed into the Play screen's search box.
+    JoinTypedAddress,
+    /// Ping the server list again now.
+    ServerRefresh,
+    /// Show every listed server, or go back to the rows that fit.
+    ToggleServerList,
     ShaderSource(crate::shader_catalog::Origin),
     ModSource(crate::shader_catalog::Origin),
     SetCompilerMode(crate::catalog::CompilerMode),
@@ -1289,113 +1297,134 @@ impl Launcher {
         let active_th = horizon_client::ui_theme::active_theme();
         ui.draw_theme_background(0.0, 0.0, w, h, &active_th);
 
-        // ---- Top Header Bar (brand lockup ... account pill) ----
-        ui.horizon_logo(18.0, 12.0, 28.0);
+        // ---- Top bar: brand lockup, live configuration chips, account pill ----
+        // The mark sits in the rail column and the name beside it, as the
+        // mockup has it; the chips report the settings the next launch uses and
+        // each one opens the setting it reports.
         let account_name = self
             .login
             .profile
             .clone()
             .unwrap_or_else(|| self.catalog.config.name.clone());
-        let account_text_w = ui.measure(Face::Medium, 13.5, &account_name).min(136.0);
-        let max_pill_w = (w - 196.0).clamp(104.0, 204.0);
-        let pill_w = (account_text_w + 64.0).clamp(104.0, max_pill_w);
-        let pill_x = (w - 14.0 - pill_w).max(140.0);
-        let pill_y = 8.0;
-        let pill_h = 42.0;
-
-        let eq_btn_rect = [(pill_x - 48.0).max(92.0), pill_y, 42.0, pill_h];
-        ui.rounded(
-            eq_btn_rect[0],
-            eq_btn_rect[1],
-            eq_btn_rect[2],
-            eq_btn_rect[3],
-            7.0,
-            my3_surface(),
-        );
-        ui.stroke_rounded(
-            eq_btn_rect[0],
-            eq_btn_rect[1],
-            eq_btn_rect[2],
-            eq_btn_rect[3],
-            7.0,
-            2.0,
-            my3_border(),
-        );
-        ui.icon(
-            Icon::MenuEquals,
-            eq_btn_rect[0] + 12.0,
-            eq_btn_rect[1] + 12.0,
-            18.0,
-            my3_accent(),
-        );
-        self.targets.push((eq_btn_rect, Action::OpenControlEditor));
-
-        let brand_w = (eq_btn_rect[0] - 66.0).max(70.0);
-        ui.text(Face::SemiBold, 16.0, 54.0, 10.0, my3_text(), "Horizon");
+        ui.horizon_logo(12.0, 12.0, 30.0);
+        let brand_x = 54.0;
+        let brand_w = ui.measure(Face::SemiBold, 16.0, "Horizon");
+        ui.text(Face::SemiBold, 16.0, brand_x, 13.0, my3_text(), "Horizon");
         let version_line = format!("Android {}", crate::backend::VERSION);
-        let fitted_version = ui.fit_text(Face::Regular, 11.0, &version_line, brand_w);
+        let version_w = ui.measure(Face::Regular, 11.0, &version_line);
         ui.text(
             Face::Regular,
             11.0,
-            54.0,
-            30.0,
+            brand_x + brand_w + 10.0,
+            17.0,
             my3_muted(),
-            &fitted_version,
+            &version_line,
         );
 
-        // Top-right Account Selector with avatar head, username, and chevron.
+        // Account pill, right aligned: the face, the name, and the chooser.
+        let account_text_w = ui.measure(Face::Medium, 12.5, &account_name).min(120.0);
+        let pill_w = (account_text_w + 58.0).clamp(96.0, 176.0);
+        let pill_x = (w - 12.0 - pill_w).max(brand_x + brand_w + 40.0);
+        let pill_y = 10.0;
+        let pill_h = 34.0;
         ui.rounded(pill_x, pill_y, pill_w, pill_h, 8.0, my3_surface());
-        ui.stroke_rounded(pill_x, pill_y, pill_w, pill_h, 8.0, 2.0, my3_border());
-        ui.avatar_head_2d(pill_x + 7.0, pill_y + 7.0, 28.0, &account_name);
+        ui.stroke_rounded(pill_x, pill_y, pill_w, pill_h, 8.0, 1.5, my3_border());
+        ui.avatar_head_2d(pill_x + 6.0, pill_y + 5.0, 24.0, &account_name);
         if self.login.signed_in {
-            ui.rounded(pill_x + 27.0, pill_y + 27.0, 9.0, 9.0, 4.5, my3_bg());
+            ui.rounded(pill_x + 22.0, pill_y + 21.0, 9.0, 9.0, 4.5, my3_bg());
             ui.rounded(
-                pill_x + 28.0,
-                pill_y + 28.0,
+                pill_x + 23.0,
+                pill_y + 22.0,
                 7.0,
                 7.0,
                 3.5,
-                color::hex(0x59D98E, 255),
+                color::hex(0x3EDC74, 255),
             );
         }
-        let fitted_acct = ui.fit_text(Face::Medium, 13.5, &account_name, pill_w - 64.0);
+        let fitted_acct = ui.fit_text(Face::Medium, 12.5, &account_name, pill_w - 54.0);
         ui.text(
             Face::Medium,
-            13.5,
-            pill_x + 40.0,
-            pill_y + 11.0,
+            12.5,
+            pill_x + 36.0,
+            pill_y + 9.0,
             my3_text(),
             &fitted_acct,
         );
         ui.icon(
             Icon::ChevronDown,
-            pill_x + pill_w - 22.0,
-            pill_y + 15.0,
-            12.0,
+            pill_x + pill_w - 20.0,
+            pill_y + 12.0,
+            11.0,
             my3_muted(),
         );
         self.targets
             .push(([pill_x, pill_y, pill_w, pill_h], Action::Account));
 
-        // ---- Left Obsidian Minecraft NavigationRail + Active Emerald Indicator ----
-        let sidebar_w = if w < 440.0 {
-            112.0
-        } else if w < 560.0 {
-            140.0
+        // The chips: renderer and frame cap, the profile, the touch controls.
+        let fps_label = if self.catalog.config.battery_perf_mode {
+            "60 FPS battery".to_owned()
+        } else if self.catalog.config.max_fps_mode {
+            "260 FPS".to_owned()
         } else {
-            188.0
+            "120 FPS".to_owned()
         };
-        let rail_h = (h - 66.0).max(40.0);
-        ui.m3_tonal_card(6.0, 56.0, sidebar_w - 8.0, rail_h, 10.0, false);
-        ui.stroke_rounded(6.0, 56.0, sidebar_w - 8.0, rail_h, 10.0, 2.0, my3_border());
-        let nav_start_y = 62.0;
-        let nav_step = ((h - nav_start_y - 12.0) / Page::ALL.len() as f32).clamp(32.0, 48.0);
-        let nav_h = (nav_step - 4.0).clamp(28.0, 44.0);
-        let selected_idx = Page::ALL
+        let chips = [
+            (
+                format!("{} • {}", self.catalog.config.renderer.label(), fps_label),
+                Action::Renderer,
+            ),
+            (
+                format!("Profile {}", self.catalog.config.profile + 1),
+                Action::Profile,
+            ),
+            ("MCPE controls".to_owned(), Action::OpenControlEditor),
+        ];
+        let mut chip_x = brand_x + brand_w + 10.0 + version_w + 16.0;
+        for (label, action) in chips {
+            let chip_w = ui.measure(Face::Medium, 11.0, &label) + 22.0;
+            if chip_x + chip_w > pill_x - 10.0 {
+                break;
+            }
+            let rect = [chip_x, 14.0, chip_w, 26.0];
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 6.0, my3_surface());
+            ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 6.0, 1.5, my3_border());
+            ui.text(
+                Face::Medium,
+                11.0,
+                rect[0] + 11.0,
+                rect[1] + 6.0,
+                my3_muted(),
+                &label,
+            );
+            self.targets.push((rect, action));
+            chip_x += chip_w + 8.0;
+        }
+
+        // ---- Icon rail: the seven pages as icons, the mockup's narrow column ----
+        // The active page is a filled accent tile; Settings keeps the foot of
+        // the rail, where the mockup puts its gear.
+        let rail_w = 56.0;
+        let rail_top = 54.0;
+        ui.fill(
+            rail_w,
+            rail_top,
+            1.0,
+            (h - rail_top).max(0.0),
+            color::with_alpha(my3_border(), 0.55),
+        );
+        let item_h = 40.0;
+        let item_gap = 6.0;
+        let mut slots: Vec<(Page, f32)> = Vec::new();
+        let mut item_y = rail_top + 12.0;
+        for page in Page::ALL.into_iter().filter(|p| *p != Page::Settings) {
+            slots.push((page, item_y));
+            item_y += item_h + item_gap;
+        }
+        slots.push((Page::Settings, (h - item_h - 12.0).max(item_y)));
+        let target_nav_y = slots
             .iter()
-            .position(|p| *p == self.catalog.page)
-            .unwrap_or(0);
-        let target_nav_y = nav_start_y + selected_idx as f32 * nav_step;
+            .find(|(page, _)| *page == self.catalog.page)
+            .map_or(rail_top + 12.0, |(_, y)| *y);
         let has_any_modal = self.catalog.project_modal.is_some()
             || self.catalog.fm_modal.is_some()
             || self.chooser.is_some()
@@ -1409,77 +1438,46 @@ impl Launcher {
             self.catalog.sections,
         );
 
-        // Jetpack Compose NavigationRailItem stadium active indicator (secondaryContainer fill, no harsh wireframe border)
-        let vel_stretch = (self.anim.nav_pill_vel.abs() * 0.012).clamp(0.0, 4.5);
-        let pill_draw_y = self.anim.nav_pill_y - vel_stretch * 0.5;
-        let pill_draw_h = nav_h + vel_stretch;
-        let pill_rad = horizon_client::ui_theme::motion::morph_radius(
-            pill_draw_h * 0.5,
-            pill_draw_h * 0.42,
-            pill_draw_h * 0.36,
-            (vel_stretch / 4.5).clamp(0.0, 1.0),
-            0.0,
-        );
-        let nav_pill_r = pill_rad.min(8.0);
-        ui.rounded(
-            12.0,
-            pill_draw_y,
-            sidebar_w - 24.0,
-            pill_draw_h,
-            nav_pill_r,
-            my3_nav_active(),
-        );
-        ui.stroke_rounded(
-            12.0,
-            pill_draw_y,
-            sidebar_w - 24.0,
-            pill_draw_h,
-            nav_pill_r,
-            2.0,
-            my3_accent(),
-        );
-        ui.rounded(
-            12.0,
-            pill_draw_y + 6.0,
-            3.5,
-            (pill_draw_h - 12.0).max(10.0),
-            1.5,
-            my3_accent(),
-        );
-
-        for (i, page) in Page::ALL.iter().enumerate() {
-            let nx = 10.0;
-            let ny = nav_start_y + i as f32 * nav_step;
-            let nw = sidebar_w - 20.0;
-            let selected = *page == self.catalog.page;
-            let ic_col = if selected { my3_accent() } else { my3_muted() };
-            let fg = if selected { my3_text() } else { my3_muted() };
+        let (cursor_x, cursor_y) = ui.cursor;
+        let mut hovered: Option<(&'static str, f32)> = None;
+        for (page, slot_y) in slots {
+            let selected = page == self.catalog.page;
+            let rect = [6.0, slot_y, rail_w - 12.0, item_h];
+            if selected {
+                ui.rounded(rect[0], rect[1], rect[2], rect[3], 10.0, my3_accent());
+            }
             ui.icon(
-                page_icon(*page),
-                nx + 16.0,
-                ny + (nav_h - 17.0) * 0.5,
-                17.0,
-                ic_col,
+                page_icon(page),
+                rect[0] + (rect[2] - 19.0) * 0.5,
+                rect[1] + (item_h - 19.0) * 0.5,
+                19.0,
+                if selected { my3_on_accent() } else { my3_muted() },
             );
-            let face = if selected { Face::SemiBold } else { Face::Medium };
-            let label = ui.fit_text(face, 13.5, page.name(), nw - 44.0);
-            ui.text(
-                face,
-                13.5,
-                nx + 41.0,
-                ny + (nav_h - 19.0) * 0.5,
-                fg,
-                &label,
-            );
-            self.targets
-                .push(([nx, ny, nw, nav_h], Action::Page(*page)));
+            self.targets.push((rect, Action::Page(page)));
+            if cursor_x >= rect[0]
+                && cursor_x <= rect[0] + rect[2]
+                && cursor_y >= rect[1]
+                && cursor_y <= rect[1] + rect[3]
+            {
+                hovered = Some((page.name(), slot_y));
+            }
+        }
+        // A phone has no pointer to hover with, so the rail leans on its icons
+        // alone; a mouse names the page it is over.
+        if let Some((name, slot_y)) = hovered {
+            let label_w = ui.measure(Face::Medium, 11.5, name) + 20.0;
+            let (lx, ly) = (rail_w + 8.0, slot_y + 10.0);
+            ui.rounded(lx, ly, label_w, 22.0, 6.0, my3_surface_high());
+            ui.stroke_rounded(lx, ly, label_w, 22.0, 6.0, 1.5, my3_border());
+            ui.text(Face::Medium, 11.5, lx + 10.0, ly + 4.0, my3_text(), name);
         }
 
         // ---- Main Content Area (responsive padding for narrow portrait, phone & tablet) ----
-        let content_gap = if w < 440.0 { 12.0 } else { 24.0 };
-        let content_x = sidebar_w + content_gap;
+        let content_gap = if w < 440.0 { 12.0 } else { 20.0 };
+        let content_x = rail_w + content_gap;
         let content_w = (w - content_x - content_gap).max(160.0);
         let compact = content_w < 430.0;
+
         let page = self.catalog.page;
         let slide_y = self.anim.page_slide * 0.35;
         ui.set_stagger_transition(self.anim.page_fade, content_x, 52.0);
@@ -1610,455 +1608,15 @@ impl Launcher {
                     Action::CancelInstall,
                 );
             } else {
-                let game_home = self.catalog.config.game_home(&self.home);
-                let touch_cfg = horizon_client::touch::Settings::load_from(
-                    &game_home.join("horizon-touch.json"),
-                );
-                let card_y = 58.0 + slide_y;
-                let bottom_reserve = if self.error.is_some() || !self.catalog.status.is_empty() {
-                    46.0
-                } else {
-                    16.0
-                };
-                let short_h = h < 390.0;
-                let narrow_play = content_w < 360.0;
-                let v_gap = if short_h { 8.0 } else { 10.0 };
-                let total_avail_h = (h - card_y - bottom_reserve).clamp(220.0, 560.0);
-                let notice_h = if narrow_play {
-                    88.0
-                } else if compact {
-                    52.0
-                } else {
-                    50.0
-                };
-                let hero_h = if narrow_play {
-                    152.0
-                } else {
-                    ((total_avail_h - notice_h - v_gap) * 0.44).clamp(96.0, 140.0)
-                };
-                let notice_y = card_y + hero_h + v_gap;
-                let bento_y = notice_y + notice_h + v_gap;
-                let bento_h = (total_avail_h - hero_h - notice_h - v_gap * 2.0).max(94.0);
-
-                // Mandatory Archive & Migration Notice: Horizon Android -> Diamond Launcher + Discord CTA
-                ui.rounded(content_x, notice_y, content_w, notice_h, 8.0, mc_diamond_soft());
-                ui.stroke_rounded(content_x, notice_y, content_w, notice_h, 8.0, 2.0, mc_diamond_accent());
-                let (disc_r, text_w) = if narrow_play {
-                    (
-                        [content_x + 12.0, notice_y + 42.0, (content_w - 24.0).max(96.0), 38.0],
-                        (content_w - 24.0).max(80.0),
-                    )
-                } else {
-                    let disc_w = (content_w * 0.30).clamp(112.0, 140.0);
-                    (
-                        [
-                            content_x + content_w - disc_w - 8.0,
-                            notice_y + 5.0,
-                            disc_w,
-                            notice_h - 10.0,
-                        ],
-                        (content_w - disc_w - 28.0).max(80.0),
-                    )
-                };
-                ui.text_clipped(
-                    Face::SemiBold,
-                    if compact { 11.2 } else { 12.2 },
-                    content_x + 12.0,
-                    notice_y + 6.0,
-                    text_w,
-                    mc_diamond_accent(),
-                    "ARCHIVING SOON • MOVING TO DIAMOND LAUNCHER",
-                );
-                ui.text_clipped(
-                    Face::Regular,
-                    if compact { 10.8 } else { 11.4 },
-                    content_x + 12.0,
-                    notice_y + 23.0,
-                    text_w,
-                    my3_text(),
-                    "Horizon Android will soon be archived and replaced by Diamond Launcher.",
-                );
-                ui.rounded(disc_r[0], disc_r[1], disc_r[2], disc_r[3], 6.0, my3_accent());
-                ui.stroke_rounded(
-                    disc_r[0],
-                    disc_r[1],
-                    disc_r[2],
-                    disc_r[3],
-                    6.0,
-                    2.0,
-                    color::with_alpha(my3_text(), 0.25),
-                );
-                ui.centered_fit(
-                    Face::SemiBold,
-                    12.0,
-                    disc_r,
-                    my3_on_accent(),
-                    "Join Discord",
-                );
-                self.targets.push((disc_r, Action::Discord));
-
-                // 1. Obsidian Minecraft Hero Banner Card with crisp 2px pixel frame & Split Button CTA
-                ui.m3_tonal_card(content_x, card_y, content_w, hero_h, 18.0, true);
-                ui.stroke_rounded(content_x, card_y, content_w, hero_h, 18.0, 2.0, my3_border());
-                ui.rounded(
-                    content_x + 16.0,
-                    card_y + 14.0,
-                    46.0,
-                    46.0,
-                    14.0,
-                    my3_accent_soft(),
-                );
-                ui.icon(
-                    Icon::HorizonLogo,
-                    content_x + 28.0,
-                    card_y + 26.0,
-                    22.0,
-                    my3_accent(),
-                );
-
-                // Primary Play Split Button integrated inside Hero Banner Card (stacked cleanly on narrow portrait)
-                let is_launching = self.launching || self.session_worker.is_some();
-                let split_total_w = if narrow_play {
-                    (content_w - 32.0).max(120.0)
-                } else if compact {
-                    (content_w * 0.48).clamp(168.0, 240.0)
-                } else {
-                    (content_w * 0.44).clamp(248.0, 316.0)
-                };
-                let split_x = if narrow_play {
-                    content_x + 16.0
-                } else {
-                    content_x + content_w - split_total_w - 16.0
-                };
-                let split_y = if narrow_play {
-                    card_y + 68.0
-                } else {
-                    card_y + 14.0
-                };
-                let split_h = 44.0;
-
-                if is_launching && installed {
-                    ui.rounded(split_x, split_y, split_total_w, split_h, 12.0, my3_accent_soft());
-                    ui.stroke_rounded(split_x, split_y, split_total_w, split_h, 12.0, 1.5, my3_accent());
-                    ui.m3_wavy_circular_spinner(
-                        split_x + 22.0,
-                        split_y + 16.0,
-                        7.0,
-                        self.anim.shimmer_phase,
-                    );
-                    ui.m3_wavy_progress(
-                        split_x + 12.0,
-                        split_y + 32.0,
-                        (split_total_w - 24.0).max(40.0),
-                        5.5,
-                        0.68,
-                        self.anim.shimmer_phase,
-                        false,
-                    );
-                    ui.centered_fit(
-                        Face::SemiBold,
-                        14.0,
-                        [split_x + 34.0, split_y + 3.0, split_total_w - 44.0, 24.0],
-                        my3_text(),
-                        "Launching...",
-                    );
-                } else {
-                    let play_label = if installed {
-                        "Play Minecraft 26.3"
-                    } else if self.error.is_some() {
-                        "Retry installation"
-                    } else {
-                        "Download Minecraft 26.3"
-                    };
-                    let prof_label = format!("Profile {} v", self.catalog.config.profile + 1);
-                    let (lead_r, trail_r) = ui.m3_split_button(
-                        split_x,
-                        split_y,
-                        split_total_w,
-                        split_h,
-                        Some(Icon::Play),
-                        play_label,
-                        &prof_label,
-                        true,
-                    );
-                    self.targets.push((lead_r, Action::Play));
-                    self.targets.push((trail_r, Action::Profile));
-                }
-
-                let hero_text_max = if narrow_play {
-                    (content_w - 88.0).max(80.0)
-                } else {
-                    (split_x - (content_x + 74.0) - 12.0).max(96.0)
-                };
-                let hero_title = ui.fit_text(
-                    Face::SemiBold,
-                    20.5,
-                    if installed {
-                        "Ready to play"
-                    } else if compact {
-                        "Your Java worlds"
-                    } else {
-                        "Your Java worlds, on Android"
-                    },
-                    hero_text_max,
-                );
-                ui.text(
-                    Face::SemiBold,
-                    20.5,
-                    content_x + 74.0,
-                    card_y + 12.0,
-                    my3_text(),
-                    &hero_title,
-                );
-                let hero_sub = ui.fit_text(
-                    Face::Regular,
-                    12.5,
-                    &format!(
-                        "Minecraft 26.3 • Profile {} • {}",
-                        self.catalog.config.profile + 1,
-                        self.catalog.config.renderer.label()
-                    ),
-                    hero_text_max,
-                );
-                ui.text(
-                    Face::Regular,
-                    12.5,
-                    content_x + 74.0,
-                    card_y + 38.0,
-                    my3_muted(),
-                    &hero_sub,
-                );
-
-                // Interactive Active Configuration Chips (Renderer Mode, FPS Mode, Control System)
-                let chip_y = card_y + hero_h - 36.0;
-                let renderer_tag = format!("Renderer: {}", self.catalog.config.renderer.label());
-                let fps_tag = if self.catalog.config.battery_perf_mode {
-                    "FPS: 60 Hz Battery".to_owned()
-                } else if self.catalog.config.max_fps_mode {
-                    "FPS: Max Uncapped (260)".to_owned()
-                } else {
-                    "FPS: 120 Hz Balanced".to_owned()
-                };
-                let ctrl_tag = format!(
-                    "Controls: {} ({})",
-                    touch_cfg.control_style.label(),
-                    touch_cfg.preset_name
-                );
-                let mut chip_x = content_x + 16.0;
-                for (lbl, act, hi, ic) in [
-                    (renderer_tag.as_str(), Action::Renderer, true, Icon::Monitor),
-                    (
-                        fps_tag.as_str(),
-                        Action::ToggleMaxFpsMode,
-                        self.catalog.config.max_fps_mode,
-                        Icon::Play,
-                    ),
-                    (
-                        ctrl_tag.as_str(),
-                        Action::SettingsCat(SettingsCategory::Controls),
-                        false,
-                        Icon::Gamepad,
-                    ),
-                ] {
-                    let cw_chip = (ui.measure(Face::SemiBold, 11.2, lbl) + 36.0)
-                        .clamp(96.0, (content_w - 32.0) * 0.46);
-                    if chip_x + cw_chip > content_x + content_w - 12.0 {
-                        break;
-                    }
-                    let cr = [chip_x, chip_y, cw_chip, 28.0];
-                    self.targets.push((cr, act));
-                    ui.m3_filter_chip(cr, lbl, hi, Some(ic));
-                    chip_x += cw_chip + 8.0;
-                }
-
-                // 2. Jetpack Compose Material You 2-Column Bento Grid:
-                //    Left Bento Card: What's New in 26.3 + integrated Discord & GitHub tonal pills
-                //    Right Bento Card: Mod Loader & Compiler Engine live status + quick actions
-                let bento_gap = 10.0;
-                let has_two_cols = content_w >= 460.0;
-                let left_w = if has_two_cols {
-                    ((content_w - bento_gap) * 0.58).floor()
-                } else {
-                    content_w
-                };
-                let right_w = if has_two_cols {
-                    content_w - left_w - bento_gap
-                } else {
-                    0.0
-                };
-
-                ui.m3_tonal_card(content_x, bento_y, left_w, bento_h, 10.0, false);
-                ui.stroke_rounded(content_x, bento_y, left_w, bento_h, 10.0, 2.0, my3_border());
-                let ver_header = if let Some(ref info) = self.catalog.update_info {
-                    format!(
-                        "CHANGELOG — MINECRAFT 26.3 • HORIZON ANDROID v{} (DOWNLOADED)",
-                        info.version
-                    )
-                } else if installed {
-                    format!(
-                        "CHANGELOG — MINECRAFT 26.3 • HORIZON ANDROID v{} (DOWNLOADED)",
-                        crate::updater::CURRENT_VERSION
-                    )
-                } else {
-                    "RELEASE HIGHLIGHTS — MINECRAFT 26.3 • HORIZON ANDROID".to_owned()
-                };
-                let fit_vh = ui.fit_text(Face::SemiBold, 10.8, &ver_header, left_w - 28.0);
-                ui.text(
-                    Face::SemiBold,
-                    10.8,
-                    content_x + 14.0,
-                    bento_y + 10.0,
-                    my3_accent(),
-                    &fit_vh,
-                );
-
-                let changelog_lines: Vec<String> = if let Some(ref info) = self.catalog.update_info
-                    && !info.changelog.trim().is_empty()
-                {
-                    info.changelog
-                        .lines()
-                        .map(str::trim)
-                        .filter(|l| !l.is_empty())
-                        .take(3)
-                        .map(|l| {
-                            if l.starts_with('•') || l.starts_with('-') || l.starts_with('*') {
-                                format!("• {}", l.trim_start_matches(['•', '-', '*', ' ']))
-                            } else {
-                                format!("• {l}")
-                            }
-                        })
-                        .collect()
-                } else if installed {
-                    vec![
-                        "• Uncapped Max FPS (260 FPS) with Vulkan non-blocking swapchain & 120Hz+ display".into(),
-                        "• Native horizon-port-pack compiler (.jar -> .hmod) & Modrinth auto-port".into(),
-                        "• Crisp Minecraft pixel typography, obsidian & emerald UI & GoyControl snap-grid".into(),
-                    ]
-                } else {
-                    vec![
-                        "• Downloads official Minecraft 26.3 assets directly from Mojang with 6-step verification".into(),
-                        "• Hardware Vulkan GPU batching, Vulkan compatibility & experimental OpenGL ES rendering".into(),
-                        "• Full MCPE & GoyControl touch studio with file manager import/export & Microsoft sign-in".into(),
-                    ]
-                };
-                let max_lines = ((bento_h - 64.0) / 18.0).floor().clamp(1.0, 3.0) as usize;
-                for (index, line) in changelog_lines.iter().take(max_lines).enumerate() {
-                    let fitted =
-                        ui.fit_text(Face::Regular, 11.8, line, (left_w - 28.0).max(80.0));
-                    ui.text(
-                        Face::Regular,
-                        11.8,
-                        content_x + 14.0,
-                        bento_y + 29.0 + index as f32 * 18.0,
-                        my3_text(),
-                        &fitted,
-                    );
-                }
-
-                // Single integrated Community Tonal Pill Row inside Left Bento Card (no duplicate Discord!)
-                let comm_y = bento_y + bento_h - 42.0;
-                button(
+                self.draw_play_feather(
                     &mut ui,
-                    &mut self.targets,
-                    [content_x + 14.0, comm_y, 98.0, 34.0],
-                    "Discord",
-                    Action::Discord,
-                    false,
+                    content_x,
+                    content_w,
+                    h,
+                    58.0 + slide_y,
+                    installed,
+                    compact,
                 );
-                button(
-                    &mut ui,
-                    &mut self.targets,
-                    [content_x + 118.0, comm_y, 98.0, 34.0],
-                    "GitHub",
-                    Action::Repository,
-                    false,
-                );
-
-                // Right Bento Card: Mod Loader & Native Compiler Telemetry
-                if has_two_cols && right_w > 140.0 {
-                    let rx = content_x + left_w + bento_gap;
-                    ui.m3_tonal_card(rx, bento_y, right_w, bento_h, 10.0, false);
-                    ui.stroke_rounded(rx, bento_y, right_w, bento_h, 10.0, 2.0, my3_border());
-                    ui.rounded(rx + 14.0, bento_y + 10.0, 28.0, 28.0, 8.0, my3_accent_soft());
-                    ui.icon(Icon::Terminal, rx + 20.0, bento_y + 16.0, 16.0, my3_accent());
-                    let rt_hdr = ui.fit_text(
-                        Face::SemiBold,
-                        12.5,
-                        "Horizon Mod Engine",
-                        right_w - 54.0,
-                    );
-                    ui.text(Face::SemiBold, 12.5, rx + 48.0, bento_y + 10.0, my3_text(), &rt_hdr);
-                    let rt_sub = ui.fit_text(
-                        Face::Regular,
-                        10.5,
-                        "Official Horizon Mods • In-Process Engine",
-                        right_w - 54.0,
-                    );
-                    ui.text(Face::Regular, 10.5, rx + 48.0, bento_y + 25.0, my3_accent(), &rt_sub);
-
-                    let active_mods = self
-                        .catalog
-                        .local
-                        .iter()
-                        .filter(|i| {
-                            i.kind == horizon_client::content_files::Kind::Mods && i.enabled
-                        })
-                        .count()
-                        + self.catalog.bundled_enabled.len();
-                    let active_shaders = self
-                        .catalog
-                        .local
-                        .iter()
-                        .filter(|i| {
-                            i.kind == horizon_client::content_files::Kind::Shaders && i.enabled
-                        })
-                        .count();
-                    let stat1 = ui.fit_text(
-                        Face::Medium,
-                        11.2,
-                        &format!("• Active Profile Mods: {active_mods} enabled (.hmod)"),
-                        right_w - 28.0,
-                    );
-                    let stat2 = ui.fit_text(
-                        Face::Medium,
-                        11.2,
-                        &format!(
-                            "• Shaders: {} active • 60 Built-in Mods Ready",
-                            active_shaders
-                        ),
-                        right_w - 28.0,
-                    );
-                    ui.text(Face::Medium, 11.2, rx + 14.0, bento_y + 45.0, my3_text(), &stat1);
-                    if bento_h >= 118.0 {
-                        ui.text(
-                            Face::Medium,
-                            11.2,
-                            rx + 14.0,
-                            bento_y + 63.0,
-                            my3_muted(),
-                            &stat2,
-                        );
-                    }
-
-                    let act_y = bento_y + bento_h - 42.0;
-                    let act_w = ((right_w - 34.0) * 0.5).max(58.0);
-                    button(
-                        &mut ui,
-                        &mut self.targets,
-                        [rx + 14.0, act_y, act_w, 34.0],
-                        "Installed Mods",
-                        Action::Page(Page::Installed),
-                        true,
-                    );
-                    button(
-                        &mut ui,
-                        &mut self.targets,
-                        [rx + 20.0 + act_w, act_y, act_w, 34.0],
-                        "Browse Mods",
-                        Action::Page(Page::Mods),
-                        false,
-                    );
-                }
             }
         } else if page == Page::Skins {
             self.wardrobe.draw(
@@ -7895,6 +7453,30 @@ impl Launcher {
                 self.catalog.browse(&self.home);
             }
             Some(Action::Play) => self.action(events)?,
+            Some(Action::ServerConnect(index)) => {
+                if let Some(server) = crate::server_browser::INDIA.get(index) {
+                    self.catalog.editing = None;
+                    crate::platform::hide();
+                    self.pending_server = Some(server.address.to_owned());
+                    self.catalog.status = format!("Joining {} on the next launch...", server.name);
+                    self.action(events)?;
+                }
+            }
+            Some(Action::JoinTypedAddress) => {
+                let address = self.catalog.server_query.trim().to_owned();
+                if !address.is_empty() {
+                    self.catalog.editing = None;
+                    crate::platform::hide();
+                    self.pending_server = Some(address.clone());
+                    self.catalog.status = format!("Joining {address} on the next launch...");
+                    self.action(events)?;
+                }
+            }
+            Some(Action::ServerRefresh) => self.servers.forget(),
+            Some(Action::ToggleServerList) => {
+                self.server_list_expanded = !self.server_list_expanded;
+                self.catalog.scroll = 0.0;
+            }
             Some(Action::WardrobeKind(cape)) => {
                 self.wardrobe.set_tab(cape);
                 self.catalog.scroll = 0.0;
@@ -7970,6 +7552,7 @@ impl Launcher {
                     "theme_grad_mid" => &self.catalog.config.theme.gradient_mid_hex,
                     "theme_grad_end" => &self.catalog.config.theme.gradient_end_hex,
                     "installed_search" => &self.catalog.installed_query,
+                    "server_search" => &self.catalog.server_query,
                     "compiler_query" => &self.catalog.compiler_query,
                     "fm_rename" | "fm_new_folder" => &self.catalog.fm_input_text,
                     _ => &self.catalog.query,
@@ -8943,6 +8526,646 @@ impl Launcher {
             self.edit_text(out);
         }
     }
+
+    /// The Play screen in the mockup's shape: a version row, the big Launch
+    /// button, a server search and the Indian server list down the left, and
+    /// the shader and mods cards down the right. A narrow screen stacks the
+    /// columns instead of squeezing them, and drops the cards when there is no
+    /// room for both them and the list.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_play_feather(
+        &mut self,
+        ui: &mut Ui,
+        content_x: f32,
+        content_w: f32,
+        h: f32,
+        top_y: f32,
+        installed: bool,
+        compact: bool,
+    ) {
+        let gap = if compact { 10.0 } else { 16.0 };
+        let two_cols = content_w >= 560.0;
+        let left_w = if two_cols {
+            ((content_w - gap) * 0.55).floor()
+        } else {
+            content_w
+        };
+        let right_x = content_x + left_w + gap;
+        let right_w = content_w - left_w - gap;
+        // The cards need room of their own; on a short phone screen the list
+        // matters more, so they wait for a taller window.
+        let cards_h = if two_cols {
+            0.0
+        } else if h >= 620.0 {
+            196.0
+        } else {
+            0.0
+        };
+        let list_bottom = h - 14.0 - cards_h;
+
+        let mut y = top_y;
+        let version_h = 46.0;
+        self.feather_version_row(ui, [content_x, y, left_w, version_h]);
+        y += version_h + 8.0;
+
+        let launch_h = 56.0;
+        self.feather_launch(ui, [content_x, y, left_w, launch_h], installed);
+        y += launch_h + 8.0;
+
+        let search_h = 46.0;
+        self.feather_search(ui, [content_x, y, left_w, search_h]);
+        y += search_h + gap;
+
+        self.feather_servers(ui, content_x, y, left_w, (list_bottom - y).max(90.0));
+
+        if two_cols {
+            self.feather_cards(ui, right_x, top_y, right_w, (list_bottom - top_y).max(140.0));
+        } else if cards_h > 0.0 {
+            self.feather_cards(ui, content_x, list_bottom + gap, content_w, cards_h);
+        }
+    }
+
+    /// The version row: the game version this build launches, and the profile
+    /// it launches it in. Tapping it opens the profile chooser, which is where
+    /// a second profile is picked.
+    fn feather_version_row(&mut self, ui: &mut Ui, rect: [f32; 4]) {
+        let [x, y, w, h] = rect;
+        ui.rounded(x, y, w, h, 10.0, my3_card_bg());
+        ui.stroke_rounded(x, y, w, h, 10.0, 1.5, my3_card_border());
+        let version = format!("Minecraft {}", horizon_core::VANILLA_VERSION);
+        ui.text_clipped(
+            Face::Medium,
+            13.5,
+            x + 14.0,
+            y + (h - 19.0) * 0.5,
+            (w - 130.0).max(60.0),
+            my3_text(),
+            &version,
+        );
+        ui.icon(
+            Icon::ChevronDown,
+            x + w - 26.0,
+            y + (h - 12.0) * 0.5,
+            12.0,
+            my3_muted(),
+        );
+        if w > 240.0 {
+            let profile = format!("Profile {}", self.catalog.config.profile + 1);
+            let profile_w = ui.measure(Face::Regular, 11.5, &profile);
+            ui.text(
+                Face::Regular,
+                11.5,
+                x + w - 38.0 - profile_w,
+                y + (h - 16.0) * 0.5,
+                my3_muted(),
+                &profile,
+            );
+        }
+        self.targets.push(([x, y, w, h], Action::Profile));
+    }
+
+    /// The Launch button: one wide accent bar with the play mark and the
+    /// label that matches the state (download, launch, launching).
+    fn feather_launch(&mut self, ui: &mut Ui, rect: [f32; 4], installed: bool) {
+        let [x, y, w, h] = rect;
+        let launching = self.launching || self.session_worker.is_some();
+        let label = if launching {
+            "Launching..."
+        } else if installed {
+            "Launch Horizon"
+        } else if self.error.is_some() {
+            "Retry download"
+        } else {
+            "Download Minecraft 26.3"
+        };
+        ui.rounded(x, y, w, h, 12.0, my3_accent());
+        if launching {
+            ui.m3_wavy_circular_spinner(x + 26.0, y + h * 0.5, 8.0, self.anim.shimmer_phase);
+        } else {
+            ui.icon(
+                Icon::Play,
+                x + 20.0,
+                y + (h - 16.0) * 0.5,
+                16.0,
+                my3_on_accent(),
+            );
+        }
+        let size = 15.0;
+        let label_w = ui.measure(Face::SemiBold, size, label);
+        // Centred in the button, nudged right by half the mark so the label and
+        // the mark read as one block.
+        let tx = x + ((w - label_w) * 0.5 + 10.0).max(44.0);
+        ui.text(
+            Face::SemiBold,
+            size,
+            tx,
+            y + (h - 21.0) * 0.5,
+            my3_on_accent(),
+            label,
+        );
+        self.targets.push(([x, y, w, h], Action::Play));
+    }
+
+    /// The server search box: a magnifier, the query, and a caret while it has
+    /// the keyboard. Typing goes through the same field machinery as the other
+    /// text boxes (`Action::Field` and `Catalog::edit`).
+    fn feather_search(&mut self, ui: &mut Ui, rect: [f32; 4]) {
+        let [x, y, w, h] = rect;
+        let active = self.catalog.editing == Some("server_search");
+        ui.rounded(x, y, w, h, 10.0, my3_card_bg());
+        ui.stroke_rounded(
+            x,
+            y,
+            w,
+            h,
+            10.0,
+            if active { 2.0 } else { 1.5 },
+            if active { my3_accent() } else { my3_card_border() },
+        );
+        ui.icon(
+            Icon::Search,
+            x + 13.0,
+            y + (h - 15.0) * 0.5,
+            15.0,
+            my3_muted(),
+        );
+        let text_x = x + 38.0;
+        let text_w = (w - 52.0).max(24.0);
+        let query = self.catalog.server_query.clone();
+        let baseline = y + (h - 18.0) * 0.5;
+        if query.is_empty() {
+            let hint = ui.fit_text(
+                Face::Regular,
+                12.5,
+                "Search Indian servers or paste an IP",
+                text_w,
+            );
+            ui.text(Face::Regular, 12.5, text_x, baseline, my3_muted(), &hint);
+        } else {
+            let shown = tail_text(ui, Face::Regular, 12.5, &query, text_w);
+            let drawn = ui.text(Face::Regular, 12.5, text_x, baseline, my3_text(), &shown);
+            if active {
+                ui.fill(
+                    text_x + drawn + 1.5,
+                    y + (h - 16.0) * 0.5,
+                    1.5,
+                    16.0,
+                    my3_accent(),
+                );
+            }
+        }
+        self.targets
+            .push(([x, y, w, h], Action::Field("server_search")));
+    }
+
+    /// "India", the count, the refresh, the rows, and the row that joins an
+    /// address typed into the search box. Collapsed, it shows the rows that
+    /// fit; "See all" hands it the whole column and a scroll.
+    fn feather_servers(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, h: f32) {
+        self.servers.refresh();
+        let query = self.catalog.server_query.clone();
+        let typed = query.trim().to_owned();
+        let rows: Vec<&'static server_browser::IndiaServer> = server_browser::INDIA
+            .iter()
+            .filter(|server| server_browser::matches(*server, &query))
+            .collect();
+
+        let header_h = 26.0;
+        let title = "India";
+        ui.text(Face::SemiBold, 15.0, x, y, my3_text(), title);
+        let title_w = ui.measure(Face::SemiBold, 15.0, title);
+        let count_label = if typed.is_empty() {
+            format!("{} servers", rows.len())
+        } else {
+            format!("{} of {}", rows.len(), server_browser::INDIA.len())
+        };
+        ui.text(
+            Face::Regular,
+            11.0,
+            x + title_w + 10.0,
+            y + 4.0,
+            my3_muted(),
+            &count_label,
+        );
+        let refresh = [x + w - 60.0, y - 2.0, 60.0, 22.0];
+        ui.text(
+            Face::Medium,
+            11.0,
+            refresh[0] + 8.0,
+            y + 1.0,
+            my3_accent(),
+            "Refresh",
+        );
+        self.targets.push((refresh, Action::ServerRefresh));
+
+        let row_h = 54.0;
+        let row_gap = 8.0;
+        let list_top = y + header_h;
+        let footer_h = 24.0;
+        let footer_y = y + h - footer_h;
+        let list_h = (footer_y - list_top - 4.0).max(row_h);
+
+        // An address in the search box is something to join, not to filter by.
+        let join_row = server_browser::looks_like_address(&typed);
+        let join_h = if join_row { row_h + row_gap } else { 0.0 };
+        let visible_h = (list_h - join_h).max(row_h);
+        let row_step = row_h + row_gap;
+        let total = rows.len() as f32 * row_step - row_gap;
+        let max_scroll = (total - visible_h).max(0.0);
+        let expanded = self.server_list_expanded && max_scroll > 0.0;
+        let scroll = if expanded {
+            self.catalog.scroll.min(max_scroll)
+        } else {
+            0.0
+        };
+        self.catalog.scroll = scroll;
+        if expanded {
+            // The launcher's touch drag scrolls whatever list claims this band.
+            self.list_view = Some([list_top, list_top + visible_h, max_scroll]);
+        }
+
+        ui.set_clip(Some([x, list_top, w, visible_h]));
+        for (index, server) in rows.iter().enumerate() {
+            let row_y = list_top + index as f32 * row_step - scroll;
+            if row_y + row_h < list_top || row_y > list_top + visible_h {
+                continue;
+            }
+            let position = server_browser::INDIA
+                .iter()
+                .position(|s| s.address == server.address)
+                .unwrap_or(index);
+            self.feather_server_row(ui, [x, row_y, w, row_h], position, *server);
+        }
+        ui.set_clip(None);
+
+        if join_row {
+            let rect = [x, list_top, w, row_h];
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 10.0, my3_accent_soft());
+            ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 10.0, 1.5, my3_accent());
+            ui.icon(
+                Icon::ArrowRight,
+                x + 14.0,
+                rect[1] + (row_h - 15.0) * 0.5,
+                15.0,
+                my3_accent(),
+            );
+            ui.text_clipped(
+                Face::Medium,
+                13.0,
+                x + 40.0,
+                rect[1] + 9.0,
+                (w - 150.0).max(60.0),
+                my3_text(),
+                &format!("Join {typed}"),
+            );
+            ui.text_clipped(
+                Face::Regular,
+                11.0,
+                x + 40.0,
+                rect[1] + 27.0,
+                (w - 150.0).max(60.0),
+                my3_muted(),
+                "Address from the search box",
+            );
+            let connect = [x + w - 98.0, rect[1] + (row_h - 30.0) * 0.5, 88.0, 30.0];
+            ui.rounded(
+                connect[0],
+                connect[1],
+                connect[2],
+                connect[3],
+                8.0,
+                color::with_alpha(my3_accent(), 0.10),
+            );
+            ui.stroke_rounded(
+                connect[0],
+                connect[1],
+                connect[2],
+                connect[3],
+                8.0,
+                1.5,
+                my3_accent(),
+            );
+            let label_w = ui.measure(Face::SemiBold, 12.0, "Connect");
+            ui.text(
+                Face::SemiBold,
+                12.0,
+                connect[0] + (connect[2] - label_w) * 0.5,
+                connect[1] + 7.0,
+                my3_accent(),
+                "Connect",
+            );
+            self.targets.push((connect, Action::JoinTypedAddress));
+        }
+
+        if max_scroll > 0.0 {
+            let label = if expanded {
+                "Show fewer servers"
+            } else {
+                "See all Indian servers"
+            };
+            let label_w = ui.measure(Face::Medium, 12.0, label) + 22.0;
+            ui.text(
+                Face::Medium,
+                12.0,
+                x,
+                footer_y + 4.0,
+                my3_accent(),
+                &format!("{label} →"),
+            );
+            self.targets
+                .push(([x, footer_y, label_w, 20.0], Action::ToggleServerList));
+        } else if rows.is_empty() {
+            ui.text(
+                Face::Regular,
+                12.0,
+                x,
+                footer_y + 4.0,
+                my3_muted(),
+                "No server matches that search.",
+            );
+        }
+    }
+
+    /// One server row: the badge tile, the name, the address, the player count
+    /// the last ping reported, and Connect.
+    fn feather_server_row(
+        &mut self,
+        ui: &mut Ui,
+        rect: [f32; 4],
+        index: usize,
+        server: &'static server_browser::IndiaServer,
+    ) {
+        let [x, y, w, h] = rect;
+        ui.rounded(x, y, w, h, 10.0, my3_card_bg());
+        ui.stroke_rounded(x, y, w, h, 10.0, 1.5, my3_card_border());
+        let tile = 34.0;
+        ui.rounded(
+            x + 10.0,
+            y + (h - tile) * 0.5,
+            tile,
+            tile,
+            9.0,
+            my3_accent_soft(),
+        );
+        let badge_w = ui.measure(Face::SemiBold, 11.5, server.badge);
+        ui.text(
+            Face::SemiBold,
+            11.5,
+            x + 10.0 + (tile - badge_w) * 0.5,
+            y + (h - 16.0) * 0.5,
+            my3_accent(),
+            server.badge,
+        );
+
+        let connect_w = 88.0;
+        let connect = [x + w - connect_w - 10.0, y + (h - 30.0) * 0.5, connect_w, 30.0];
+        let text_x = x + 54.0;
+        let text_w = (connect[0] - text_x - 12.0).max(60.0);
+        ui.text_clipped(
+            Face::SemiBold,
+            13.0,
+            text_x,
+            y + 9.0,
+            text_w,
+            my3_text(),
+            server.name,
+        );
+        ui.text_clipped(
+            Face::Regular,
+            11.0,
+            text_x,
+            y + 27.0,
+            text_w,
+            my3_accent(),
+            server.address,
+        );
+
+        // The count sits between the address and Connect when the row is wide
+        // enough to hold it; on a narrow phone it would collide, so it waits.
+        let status = self.servers.status(server.address);
+        let players = status.players_label();
+        let players_w = ui.measure(Face::Regular, 11.0, &players);
+        if connect[0] - text_x > players_w + 40.0 {
+            ui.text(
+                Face::Regular,
+                11.0,
+                connect[0] - players_w - 14.0,
+                y + (h - 16.0) * 0.5,
+                if status == server_browser::Status::Offline {
+                    my3_muted()
+                } else {
+                    my3_text()
+                },
+                &players,
+            );
+        }
+
+        ui.rounded(
+            connect[0],
+            connect[1],
+            connect[2],
+            connect[3],
+            8.0,
+            color::with_alpha(my3_accent(), 0.10),
+        );
+        ui.stroke_rounded(
+            connect[0],
+            connect[1],
+            connect[2],
+            connect[3],
+            8.0,
+            1.5,
+            my3_accent(),
+        );
+        let label_w = ui.measure(Face::SemiBold, 12.0, "Connect");
+        ui.text(
+            Face::SemiBold,
+            12.0,
+            connect[0] + (connect[2] - label_w) * 0.5,
+            connect[1] + 7.0,
+            my3_accent(),
+            "Connect",
+        );
+        self.targets.push((connect, Action::ServerConnect(index)));
+    }
+
+    /// The right column: the shader card over the mods card. Both count what
+    /// this install actually has, so the numbers are the real ones.
+    fn feather_cards(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, h: f32) {
+        let shader_packs: Vec<(String, bool)> = self
+            .catalog
+            .local
+            .iter()
+            .filter(|item| item.kind == horizon_client::content_files::Kind::Shaders)
+            .map(|item| (item.title.clone(), item.enabled))
+            .collect();
+        let mods_installed = self
+            .catalog
+            .local
+            .iter()
+            .filter(|item| item.kind == horizon_client::content_files::Kind::Mods)
+            .count();
+        let mods_ready = horizon_client::mod_list::ANDROID_BUNDLED.len() + mods_installed;
+
+        let hero_h = (h * 0.62).clamp(120.0, 260.0);
+        self.feather_shader_card(ui, x, y, w, hero_h, &shader_packs);
+        if h > hero_h + 100.0 {
+            let mods_y = y + hero_h + 12.0;
+            self.feather_mods_card(ui, x, mods_y, w, (h - hero_h - 12.0).min(120.0), mods_ready);
+        }
+    }
+
+    fn feather_shader_card(
+        &mut self,
+        ui: &mut Ui,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        packs: &[(String, bool)],
+    ) {
+        ui.rounded(x, y, w, h, 12.0, my3_card_bg());
+        ui.stroke_rounded(x, y, w, h, 12.0, 1.5, my3_card_border());
+
+        // The banner: a tonal green block, the pack's name across it in the
+        // mockup's spaced capitals. The framework has no rounded-clipped
+        // gradient, so this is one flat tonal fill rather than a gradient.
+        let banner_h = (h * 0.56).clamp(72.0, 150.0);
+        ui.rounded(x, y, w, banner_h, 12.0, my3_accent_soft());
+        ui.fill(x + 1.5, y + banner_h - 2.0, w - 3.0, 1.5, my3_accent());
+
+        let (name, installed) = match packs.first() {
+            Some((title, enabled)) => (title.clone(), *enabled),
+            None => ("Horizon Shaders".to_owned(), false),
+        };
+        let spaced = spaced_caps(&name);
+        let title_size = if banner_h > 110.0 { 18.0 } else { 14.5 };
+        let title = ui.fit_text(Face::SemiBold, title_size, &spaced, w - 32.0);
+        let title_w = ui.measure(Face::SemiBold, title_size, &title);
+        ui.text(
+            Face::SemiBold,
+            title_size,
+            x + (w - title_w) * 0.5,
+            y + banner_h * 0.32,
+            my3_text(),
+            &title,
+        );
+        let subtitle = if installed {
+            "SHADER PACK • INSTALLED".to_owned()
+        } else if packs.is_empty() {
+            "SHADER PACKS • NONE INSTALLED".to_owned()
+        } else {
+            format!("SHADER PACKS • {} INSTALLED", packs.len())
+        };
+        let sub = ui.fit_text(Face::Medium, 10.5, &subtitle, w - 32.0);
+        let sub_w = ui.measure(Face::Medium, 10.5, &sub);
+        ui.text(
+            Face::Medium,
+            10.5,
+            x + (w - sub_w) * 0.5,
+            y + banner_h * 0.32 + title_size + 10.0,
+            my3_muted(),
+            &sub,
+        );
+
+        // The body: what the pack does, and the way to the shader page.
+        let body_y = y + banner_h + 10.0;
+        ui.text_clipped(
+            Face::SemiBold,
+            13.0,
+            x + 14.0,
+            body_y,
+            w - 28.0,
+            my3_text(),
+            &name,
+        );
+        let copy = if packs.is_empty() {
+            "Shader packs change how light, water and weather look in game. Install one here and it loads on the next launch."
+        } else {
+            "Installed and ready. Turn it on or off on the Shaders page; the game picks it up on the next launch."
+        };
+        let body_h = (h - banner_h - 56.0).max(0.0);
+        if body_h > 14.0 {
+            let lines = wrap_text_lines(ui, Face::Regular, 11.5, copy, w - 28.0);
+            let fit = ((body_h / 16.0).floor() as usize).max(1);
+            for (index, line) in lines.iter().take(fit).enumerate() {
+                ui.text(
+                    Face::Regular,
+                    11.5,
+                    x + 14.0,
+                    body_y + 18.0 + index as f32 * 16.0,
+                    my3_muted(),
+                    line,
+                );
+            }
+        }
+        let button_h = 30.0;
+        let button_y = y + h - button_h - 12.0;
+        if button_y > body_y + 14.0 {
+            // `clamp` panics when the floor is above the ceiling, so a card too
+            // narrow for the label takes the widest button it can hold.
+            let button_w = (ui.measure(Face::SemiBold, 12.0, "Browse shaders") + 30.0)
+                .min((w - 28.0).max(72.0))
+                .max(72.0);
+            let rect = [x + 14.0, button_y, button_w, button_h];
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 8.0, my3_accent());
+            let label_w = ui.measure(Face::SemiBold, 12.0, "Browse shaders");
+            ui.text(
+                Face::SemiBold,
+                12.0,
+                rect[0] + (rect[2] - label_w) * 0.5,
+                rect[1] + 7.0,
+                my3_on_accent(),
+                "Browse shaders",
+            );
+            self.targets.push((rect, Action::Page(Page::Shaders)));
+        }
+    }
+
+    fn feather_mods_card(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, ready: usize) {
+        ui.rounded(x, y, w, h, 12.0, my3_card_bg());
+        ui.stroke_rounded(x, y, w, h, 12.0, 1.5, my3_card_border());
+        ui.text(
+            Face::SemiBold,
+            14.0,
+            x + 14.0,
+            y + 10.0,
+            my3_text(),
+            &format!("{ready} mods ready"),
+        );
+        let copy = "Zoom, minimap, recipes and more, built for Horizon. Turn one on and it loads on the next launch.";
+        let lines = wrap_text_lines(ui, Face::Regular, 11.5, copy, w - 28.0);
+        let room = ((h - 66.0) / 16.0).floor().max(0.0) as usize;
+        for (index, line) in lines.iter().take(room.max(1)).enumerate() {
+            ui.text(
+                Face::Regular,
+                11.5,
+                x + 14.0,
+                y + 30.0 + index as f32 * 16.0,
+                my3_muted(),
+                line,
+            );
+        }
+        let button_h = 28.0;
+        let button_y = y + h - button_h - 10.0;
+        if button_y > y + 28.0 {
+            let button_w = (ui.measure(Face::SemiBold, 12.0, "Browse mods") + 28.0)
+                .min((w - 28.0).max(72.0))
+                .max(72.0);
+            let rect = [x + 14.0, button_y, button_w, button_h];
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 8.0, my3_accent());
+            let label_w = ui.measure(Face::SemiBold, 12.0, "Browse mods");
+            ui.text(
+                Face::SemiBold,
+                12.0,
+                rect[0] + (rect[2] - label_w) * 0.5,
+                rect[1] + 6.0,
+                my3_on_accent(),
+                "Browse mods",
+            );
+            self.targets.push((rect, Action::Page(Page::Mods)));
+        }
+    }
 }
 
 fn format_downloads(n: u64) -> String {
@@ -8961,6 +9184,43 @@ fn capitalize(s: &str) -> String {
         Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
         None => String::new(),
     }
+}
+
+/// The end of `text` that fits in `max_w`, so a search box keeps showing what
+/// was just typed instead of the characters it started with.
+fn tail_text(ui: &Ui, face: Face, size: f32, text: &str, max_w: f32) -> String {
+    if ui.measure(face, size, text) <= max_w {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut start = chars.len();
+    while start > 0 {
+        let candidate: String = chars[start - 1..].iter().collect();
+        if ui.measure(face, size, &candidate) > max_w {
+            break;
+        }
+        start -= 1;
+    }
+    chars[start..].iter().collect()
+}
+
+/// `Vanilla Horizon` -> `V A N I L L A   H O R I Z O N`: the spaced capitals the
+/// mockup sets a pack name in. The pixel font has no letter-spacing option, so
+/// the gaps are real spaces.
+fn spaced_caps(text: &str) -> String {
+    let mut out = String::new();
+    for (index, word) in text.split_whitespace().enumerate() {
+        if index > 0 {
+            out.push_str("   ");
+        }
+        for (position, c) in word.chars().enumerate() {
+            if position > 0 {
+                out.push(' ');
+            }
+            out.extend(c.to_uppercase());
+        }
+    }
+    out
 }
 
 fn wrap_text_lines(ui: &Ui, face: Face, size: f32, text: &str, max_w: f32) -> Vec<String> {

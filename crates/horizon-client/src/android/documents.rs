@@ -1228,7 +1228,7 @@ pub fn tap(x: f32, y: f32) -> bool {
 }
 
 pub fn draw(batch: &mut HudBatch, atlas: &HudAtlas) {
-    let mut ui = Ui::mobile(atlas, batch, (0.0, 0.0));
+    let mut ui = Ui::mobile(atlas, batch, (0.0, 0.0)).sans();
     draw_ui(&mut ui);
     ui.finish();
 }

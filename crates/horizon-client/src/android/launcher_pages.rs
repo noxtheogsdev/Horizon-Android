@@ -1284,7 +1284,9 @@ impl Launcher {
         }
 
         let mut b = HudBatch::new([r.config.width, r.config.height]);
-        let mut ui = Ui::mobile(&gui.atlas, &mut b, (0.0, 0.0));
+        // The launcher's own screens read as interface text: the design system's
+        // sans, not the game's pixel face (which the in-game overlays keep).
+        let mut ui = Ui::mobile(&gui.atlas, &mut b, (0.0, 0.0)).sans();
         // Keep ui.w and ui.h synchronized with Launcher::ui_density(). When the soft keyboard is
         // active, compute ime_top_dp and bias scroll offsets / modal Y positions instead of shrinking ui.h.
         let ime_top_dp = if self.catalog.editing.is_some() {
@@ -9038,9 +9040,8 @@ impl Launcher {
             Some((title, enabled)) => (title.clone(), *enabled),
             None => ("Horizon Shaders".to_owned(), false),
         };
-        let spaced = spaced_caps(&name);
-        let title_size = if banner_h > 110.0 { 18.0 } else { 14.5 };
-        let title = ui.fit_text(Face::SemiBold, title_size, &spaced, w - 32.0);
+        let title_size = if banner_h > 110.0 { 20.0 } else { 15.0 };
+        let title = ui.fit_text(Face::SemiBold, title_size, &name, w - 32.0);
         let title_w = ui.measure(Face::SemiBold, title_size, &title);
         ui.text(
             Face::SemiBold,
@@ -9051,17 +9052,17 @@ impl Launcher {
             &title,
         );
         let subtitle = if installed {
-            "SHADER PACK • INSTALLED".to_owned()
+            "Shader pack · installed".to_owned()
         } else if packs.is_empty() {
-            "SHADER PACKS • NONE INSTALLED".to_owned()
+            "Shader packs · none installed".to_owned()
         } else {
-            format!("SHADER PACKS • {} INSTALLED", packs.len())
+            format!("Shader packs · {} installed", packs.len())
         };
-        let sub = ui.fit_text(Face::Medium, 10.5, &subtitle, w - 32.0);
-        let sub_w = ui.measure(Face::Medium, 10.5, &sub);
+        let sub = ui.fit_text(Face::Medium, 11.0, &subtitle, w - 32.0);
+        let sub_w = ui.measure(Face::Medium, 11.0, &sub);
         ui.text(
             Face::Medium,
-            10.5,
+            11.0,
             x + (w - sub_w) * 0.5,
             y + banner_h * 0.32 + title_size + 10.0,
             my3_muted(),
@@ -9202,25 +9203,6 @@ fn tail_text(ui: &Ui, face: Face, size: f32, text: &str, max_w: f32) -> String {
         start -= 1;
     }
     chars[start..].iter().collect()
-}
-
-/// `Vanilla Horizon` -> `V A N I L L A   H O R I Z O N`: the spaced capitals the
-/// mockup sets a pack name in. The pixel font has no letter-spacing option, so
-/// the gaps are real spaces.
-fn spaced_caps(text: &str) -> String {
-    let mut out = String::new();
-    for (index, word) in text.split_whitespace().enumerate() {
-        if index > 0 {
-            out.push_str("   ");
-        }
-        for (position, c) in word.chars().enumerate() {
-            if position > 0 {
-                out.push(' ');
-            }
-            out.extend(c.to_uppercase());
-        }
-    }
-    out
 }
 
 fn wrap_text_lines(ui: &Ui, face: Face, size: f32, text: &str, max_w: f32) -> Vec<String> {

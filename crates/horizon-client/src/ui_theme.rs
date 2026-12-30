@@ -1194,8 +1194,10 @@ impl<'a> Ui<'a> {
         } else {
             (ph / 410.0).min(pw / 760.0).max(1.0)
         };
+        // The cap keeps the layout from collapsing on a dense screen; the user's
+        // own scale moves it with them, so 130% is visibly larger than 100%.
         ui.density = (base_density * user_scale)
-            .min(max_safe_density)
+            .min(max_safe_density * user_scale.max(1.0))
             .clamp(0.5, 4.5);
         ui.w = pw / ui.density;
         ui.h = ph / ui.density;
@@ -2806,6 +2808,62 @@ impl<'a> Ui<'a> {
             self.px_y(y + h),
             color,
         );
+    }
+
+    /// A two-colour ramp inside `rect`, in one quad: the shader interpolates
+    /// the corner colours, so there are no bands and no seams. `vertical`
+    /// runs `c0` at the top to `c1` at the bottom, otherwise left to right.
+    pub fn fill_ramp(&mut self, x: f32, y: f32, w: f32, h: f32, c0: u32, c1: u32, vertical: bool) {
+        if w <= 0.0 || h <= 0.0 || ((c0 >> 24) == 0 && (c1 >> 24) == 0) {
+            return;
+        }
+        let (dy, fade) = self.stagger_transform(x, y, w, h);
+        let y = y + dy;
+        let shade = |c: u32| {
+            if fade < 0.999 {
+                color::with_alpha(c, ((c >> 24) as f32 / 255.0 * fade).clamp(0.0, 1.0))
+            } else {
+                c
+            }
+        };
+        let (c0, c1) = (shade(c0), shade(c1));
+        let (ax0, ay0) = (self.px_x(x), self.px_y(y));
+        let (ax1, ay1) = (self.px_x(x + w), self.px_y(y + h));
+        let (mut x0, mut y0, mut x1, mut y1) = (ax0, ay0, ax1, ay1);
+        if let Some([cx0, cy0, cx1, cy1]) = self.clip {
+            x0 = x0.max(cx0);
+            y0 = y0.max(cy0);
+            x1 = x1.min(cx1);
+            y1 = y1.min(cy1);
+        }
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let at = |t: f32| lerp_color(c0, c1, t.clamp(0.0, 1.0));
+        let (ca, cb) = if vertical {
+            (
+                at((y0 - ay0) / (ay1 - ay0).max(0.001)),
+                at((y1 - ay0) / (ay1 - ay0).max(0.001)),
+            )
+        } else {
+            (
+                at((x0 - ax0) / (ax1 - ax0).max(0.001)),
+                at((x1 - ax0) / (ax1 - ax0).max(0.001)),
+            )
+        };
+        let s = self.scale;
+        let p = [
+            [x0 / s, y0 / s],
+            [x1 / s, y0 / s],
+            [x1 / s, y1 / s],
+            [x0 / s, y1 / s],
+        ];
+        let colors = if vertical {
+            [ca, ca, cb, cb]
+        } else {
+            [ca, cb, cb, ca]
+        };
+        self.batch.fill_ramp(self.atlas, p, colors);
     }
 
     /// Multi-pixel rounded border in dp (`stroke_w` dp thick) rendered in a single pass.

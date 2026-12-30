@@ -9890,6 +9890,9 @@ impl Launcher {
         let right_w = w - left_w - gap;
         let body_y = top + 52.0;
         let body_h = (h - body_y - 12.0).max(200.0);
+        // A phone in landscape is shorter than the mockup, so the cards tighten
+        // up rather than spilling off the bottom of the page.
+        let tight = body_h < 340.0;
 
         // ---- profile card
         ui.rounded(x, body_y, left_w, body_h, 12.0, my3_card_bg());
@@ -9919,13 +9922,14 @@ impl Launcher {
             ("Skin model", "Classic".to_owned()),
             ("Cape", "Nex".to_owned()),
         ];
+        let row_step = if tight { 26.0 } else { 32.0 };
         let mut ry = body_y + 104.0;
         for (label, value) in rows {
             ui.fill(x + pad, ry - 8.0, left_w - pad * 2.0, 1.0, color::with_alpha(my3_border(), 0.6));
             nex_row(ui, x + pad, ry + 2.0, left_w - pad * 2.0, label, &value, my3_text());
-            ry += 32.0;
+            ry += row_step;
         }
-        let btn_y = ry + 10.0;
+        let btn_y = (ry + 10.0).min(body_y + body_h - 76.0);
         nex_button(
             ui,
             &mut self.targets,
@@ -9946,49 +9950,54 @@ impl Launcher {
         );
 
         // ---- right column: security, premium, danger zone
-        let sec_h = 132.0;
+        let sec_h = if tight { 100.0 } else { 132.0 };
+        let prem_h = if tight { 104.0 } else { 116.0 };
+        let danger_h = if tight { 58.0 } else { 66.0 };
         ui.rounded(right_x, body_y, right_w, sec_h, 12.0, my3_card_bg());
         ui.stroke_rounded(right_x, body_y, right_w, sec_h, 12.0, 1.2, my3_card_border());
-        nex_section_label(ui, right_x + pad, body_y + 14.0, "SECURITY");
+        nex_section_label(ui, right_x + pad, body_y + 12.0, "SECURITY");
         let rw = right_w - pad * 2.0;
-        nex_row(ui, right_x + pad, body_y + 36.0, rw, "Password", "••••••••", my3_muted());
-        nex_row(ui, right_x + pad, body_y + 60.0, rw, "Two-step login", "On", color::hex(0x3EDC74, 255));
-        nex_row(ui, right_x + pad, body_y + 84.0, rw, "Devices", "2 signed in", my3_text());
+        nex_row(ui, right_x + pad, body_y + 32.0, rw, "Password", "••••••••", my3_muted());
+        nex_row(ui, right_x + pad, body_y + 52.0, rw, "Two-step login", "On", color::hex(0x3EDC74, 255));
+        if !tight {
+            nex_row(ui, right_x + pad, body_y + 76.0, rw, "Devices", "2 signed in", my3_text());
+        }
         nex_button(
             ui,
             &mut self.targets,
-            [right_x + pad, body_y + sec_h - 42.0, rw, 30.0],
+            [right_x + pad, body_y + sec_h - 34.0, rw, 28.0],
             "Change Password",
             my3_surface_high(),
             my3_text(),
             Action::ChangePassword,
         );
 
-        let prem_y = body_y + sec_h + 12.0;
-        ui.rounded(right_x, prem_y, right_w, 116.0, 12.0, my3_card_bg());
-        ui.stroke_rounded(right_x, prem_y, right_w, 116.0, 12.0, 1.2, my3_card_border());
-        nex_section_label(ui, right_x + pad, prem_y + 14.0, "PREMIUM");
-        nex_row(ui, right_x + pad, prem_y + 36.0, rw, "Plan", "Premium $10/m", my3_text());
-        nex_row(ui, right_x + pad, prem_y + 60.0, rw, "Renews", "12 Jan 2027", my3_text());
+        let prem_y = body_y + sec_h + 10.0;
+        ui.rounded(right_x, prem_y, right_w, prem_h, 12.0, my3_card_bg());
+        ui.stroke_rounded(right_x, prem_y, right_w, prem_h, 12.0, 1.2, my3_card_border());
+        nex_section_label(ui, right_x + pad, prem_y + 12.0, "PREMIUM");
+        nex_row(ui, right_x + pad, prem_y + 32.0, rw, "Plan", "Premium $10/m", my3_text());
+        nex_row(ui, right_x + pad, prem_y + 54.0, rw, "Renews", "12 Jan 2027", my3_text());
         nex_button(
             ui,
             &mut self.targets,
-            [right_x + pad, prem_y + 78.0, rw, 30.0],
+            [right_x + pad, prem_y + prem_h - 34.0, rw, 28.0],
             "Manage Subscription",
             my3_surface_high(),
             my3_text(),
             Action::ManageSubscription,
         );
 
-        let danger_y = prem_y + 128.0;
-        if danger_y + 70.0 <= body_y + body_h {
-            ui.rounded(right_x, danger_y, right_w, 66.0, 12.0, my3_card_bg());
-            ui.stroke_rounded(right_x, danger_y, right_w, 66.0, 12.0, 1.2, color::with_alpha(color::hex(0xF87171, 255), 0.55));
-            nex_section_label(ui, right_x + pad, danger_y + 12.0, "DANGER ZONE");
+        // The danger zone sits at the bottom of the column, the way the mockup has it.
+        let danger_y = (body_y + body_h - danger_h).max(prem_y + prem_h + 10.0);
+        if danger_y + danger_h <= body_y + body_h + 0.5 {
+            ui.rounded(right_x, danger_y, right_w, danger_h, 12.0, my3_card_bg());
+            ui.stroke_rounded(right_x, danger_y, right_w, danger_h, 12.0, 1.2, color::with_alpha(color::hex(0xF87171, 255), 0.55));
+            nex_section_label(ui, right_x + pad, danger_y + 11.0, "DANGER ZONE");
             nex_button(
                 ui,
                 &mut self.targets,
-                [right_x + pad, danger_y + 30.0, rw, 28.0],
+                [right_x + pad, danger_y + danger_h - 34.0, rw, 28.0],
                 "Delete Account",
                 color::with_alpha(color::hex(0xF87171, 255), 0.14),
                 color::hex(0xF87171, 255),
@@ -10192,7 +10201,7 @@ impl Launcher {
 
         // ---- game and downloads
         let mut gy = body_y;
-        let game_h = 140.0;
+        let game_h = (body_h * 0.47).clamp(120.0, 140.0);
         ui.rounded(right_x, gy, right_w, game_h, 12.0, my3_card_bg());
         ui.stroke_rounded(right_x, gy, right_w, game_h, 12.0, 1.2, my3_card_border());
         nex_section_label(ui, right_x + pad, gy + 14.0, "GAME");
@@ -10202,7 +10211,7 @@ impl Launcher {
         nex_row(ui, right_x + pad, gy + 88.0, rw2, "Java arguments", "Default", my3_text());
         gy += game_h + 12.0;
 
-        let dl_h = 140.0;
+        let dl_h = (body_h - game_h - 12.0).clamp(120.0, 140.0);
         ui.rounded(right_x, gy, right_w, dl_h, 12.0, my3_card_bg());
         ui.stroke_rounded(right_x, gy, right_w, dl_h, 12.0, 1.2, my3_card_border());
         nex_section_label(ui, right_x + pad, gy + 14.0, "DOWNLOADS");

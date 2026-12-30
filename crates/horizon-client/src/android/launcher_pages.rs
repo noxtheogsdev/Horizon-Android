@@ -206,7 +206,7 @@ impl AnimState {
             raw_dt
         };
 
-        let speed = (dt * 14.0).min(1.0);
+        let _speed = (dt * 14.0).min(1.0);
         horizon_client::ui_theme::motion::step_spring_damper(
             &mut self.nav_pill_y,
             &mut self.nav_pill_vel,
@@ -1388,7 +1388,7 @@ impl Launcher {
             0.0,
             w,
             h,
-            GradientDirection::Vertical,
+            horizon_client::ui_theme::GradientDirection::Vertical,
             color::hex(0x1C172E, 255),
             color::hex(0x14121C, 255),
             Some((0.62, color::hex(0x1D132C, 255))),

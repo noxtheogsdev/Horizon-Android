@@ -4155,7 +4155,9 @@ impl ThemePreset {
     pub fn palette_rgb(self) -> (u32, u32, u32, u32, u32, u32, bool) {
         match self {
             Self::FeatherMint | Self::Custom => (
-                0x12161A, 0x1D2328, 0x3EDC74, 0x12211A, 0x16301F, 0x0C1512, false,
+                // The launcher's own violet, not the old mint green: this is the
+                // default accent every button, menu and selected state reads.
+                0x12161A, 0x1D2328, 0x7C3AED, 0x1A1230, 0x241543, 0x120B24, false,
             ),
             Self::MidnightNavy => (
                 0x0B1020, 0x18203B, 0x4C8DFF, 0x0C1730, 0x12203F, 0x070B17, false,

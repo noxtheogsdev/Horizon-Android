@@ -285,6 +285,7 @@ impl AnimState {
             || self.theme_pulse < 0.99
             || self.section_expand.iter().any(|v| *v > 0.01 && *v < 0.99)
             || self.switches.values().any(|v| *v > 0.005 && *v < 0.995)
+            || (self.press_anim > 0.005 && self.press_anim < 0.995)
     }
 }
 
@@ -1311,6 +1312,7 @@ impl Launcher {
             Key::Named(NamedKey::ArrowLeft) => Button::DPadLeft,
             Key::Named(NamedKey::ArrowRight) => Button::DPadRight,
             Key::Named(NamedKey::Tab) => {
+                self.key_nav = true;
                 self.focus = Some(self.focus.map_or(0, |i| (i + 1) % self.targets.len()));
                 return true;
             }
@@ -1341,6 +1343,7 @@ impl Launcher {
                 return true;
             }
         }
+        self.key_nav = true;
         self.focus = Some(
             if let Some(index) = self.focus.filter(|i| *i < self.targets.len()) {
                 let rects: Vec<_> = self.targets.iter().map(|(rect, _)| *rect).collect();
@@ -1546,7 +1549,9 @@ impl Launcher {
             target_nav_y,
             has_any_modal,
             self.catalog.sections,
-            self.press_rect.is_some(),
+            // The press state lives as long as the finger is down; after that it
+            // ramps back to zero so the release fades instead of snapping.
+            self.press_rect.is_some() && (self.touch_down || self.mouse_down),
         );
 
         let (cursor_x, cursor_y) = ui.cursor;
@@ -2432,18 +2437,31 @@ impl Launcher {
             self.list_view = None;
             self.draw_logout_confirm(&mut ui, w, h);
         }
-        // The press highlight: a light wash over whatever the finger is on.
+        // The pressed state: a light wash and one accent outline on the control's
+        // own rect. The rect never moves or scales while the finger is down, and
+        // only the alpha ramps, so the outline cannot flicker, re-rasterize
+        // mid-press or shift the layout under it.
         if let Some([x, y, pw, ph]) = self.press_rect
             && self.anim.press_anim > 0.02
         {
-            let alpha = (0.16 * self.anim.press_anim).clamp(0.0, 1.0);
+            let a = self.anim.press_anim.clamp(0.0, 1.0);
+            let rad = (ph * 0.22).clamp(6.0, 10.0);
             ui.rounded(
                 x,
                 y,
                 pw,
                 ph,
-                9.0,
-                color::with_alpha(color::hex(0xFFFFFF, 255), alpha),
+                rad,
+                color::with_alpha(color::hex(0xFFFFFF, 255), 0.10 * a),
+            );
+            ui.stroke_rounded(
+                x,
+                y,
+                pw,
+                ph,
+                rad,
+                2.0,
+                color::with_alpha(nex_primary(), 0.92 * a),
             );
         }
         self.draw_update_fullscreen_ui(&mut ui, w, h);
@@ -2495,7 +2513,8 @@ impl Launcher {
         if let Some(action) = self.pending_focus.take() {
             self.focus = self.targets.iter().position(|(_, a)| *a == action);
         }
-        if let Some(index) = self.focus
+        if self.key_nav
+            && let Some(index) = self.focus
             && let Some(([x, y, w, h], _)) = self.targets.get(index)
         {
             ui.stroke_rounded(*x - 2.0, *y - 2.0, *w + 4.0, *h + 4.0, 9.0, 2.0, nex_primary());
@@ -2504,7 +2523,12 @@ impl Launcher {
                 f64::from((y + h / 2.0) * ui.density),
             );
         }
-        if self.mouse_down || self.drag.as_ref().is_some_and(|drag| !drag.moved) {
+        // A finger has its own wash (the press highlight above); this one follows
+        // the mouse pointer, and a phone's synthetic mouse press would leave it
+        // painted on whatever was tapped, forever.
+        if !self.touch_pointer
+            && (self.mouse_down || self.drag.as_ref().is_some_and(|drag| !drag.moved))
+        {
             let point = [
                 self.cursor.0 as f32 / ui.density,
                 self.cursor.1 as f32 / ui.density,
@@ -2535,8 +2559,13 @@ impl Launcher {
                     rad,
                     horizon_client::hud::rgba(255, 255, 255, 38),
                 );
-                ui.stroke_rounded(sx, sy, sw, sh, rad, 2.0, nex_primary());
             }
+        }
+        if self
+            .feedback
+            .is_some_and(|(_, time)| time.elapsed() >= std::time::Duration::from_millis(260))
+        {
+            self.feedback = None;
         }
         if !self.mouse_down
             && self.drag.is_none()
@@ -2554,7 +2583,8 @@ impl Launcher {
                 spring,
                 1.0 - p,
             );
-            let expand = spring * 3.2;
+            // A wash that fades out, with no outline: an outline that outlives
+            // the tap reads as a focus box the user cannot clear.
             ui.rounded(
                 *x,
                 *y,
@@ -2562,15 +2592,6 @@ impl Launcher {
                 *h,
                 rad,
                 horizon_client::hud::rgba(255, 255, 255, (42.0 * fade) as u8),
-            );
-            ui.stroke_rounded(
-                *x - expand,
-                *y - expand,
-                *w + expand * 2.0,
-                *h + expand * 2.0,
-                rad + expand * 0.6,
-                2.0,
-                color::with_alpha(nex_primary(), 0.78 * fade),
             );
         }
         crate::documents::draw_ui(&mut ui);
@@ -6869,13 +6890,12 @@ impl Launcher {
                 self.catalog.status = "Help opens in a later build.".into();
             }
             Some(Action::ToggleNotifications) => {
+                // The panel animates itself; the page behind it must not move.
                 self.notifications ^= true;
-                self.anim.trigger_page_transition();
             }
             Some(Action::CloseNotifications) => self.notifications = false,
             Some(Action::ToggleSocialMenu) => {
                 self.social_menu ^= true;
-                self.anim.trigger_page_transition();
             }
             Some(Action::CloseSocialMenu) => self.social_menu = false,
             Some(Action::SocialLink(index)) => {
@@ -8658,6 +8678,12 @@ impl Launcher {
                     ts.virtual_mouse_pointer_scale = v.clamp(0.50, 2.0)
                 });
             }
+            Action::UiScale => {
+                let pct = (((85.0 + t * 45.0) / 5.0).round() * 5.0) as u32;
+                self.catalog.config.ui_scale_percent = pct;
+                horizon_client::ui_theme::set_ui_scale_percent(pct);
+                let _ = self.catalog.config.save(&self.home);
+            }
             Action::GyroSensDelta(_) => {
                 let v = ((0.10 + t * 2.90) * 100.0).round() / 100.0;
                 self.modify_touch_settings(|ts| ts.gyro_sensitivity = v.clamp(0.10, 3.0));
@@ -8703,6 +8729,11 @@ impl Launcher {
         }
         self.focus = None;
         self.pending_focus = None;
+        self.touch_pointer = true;
+        self.key_nav = false;
+        // A touch supersedes any mouse press the platform synthesised from it,
+        // which would otherwise stay down for the rest of the session.
+        self.mouse_down = false;
         if let Some(window) = &self.window {
             window.request_redraw();
         }
@@ -8769,6 +8800,7 @@ impl Launcher {
         let py = t.location.y as f32 / density;
         match t.phase {
             TouchPhase::Started => {
+                self.touch_down = true;
                 // Remember what the finger landed on, so the control can show it.
                 self.press_rect = self
                     .targets
@@ -8790,6 +8822,10 @@ impl Launcher {
                 if let Some((action, bar_x, bar_w)) = hit_slider {
                     ACTIVE_SLIDER_DRAG.with(|c| c.set(Some((action, bar_x, bar_w))));
                     self.drag = None;
+                    // Hold the density this bar was drawn at for the whole drag:
+                    // the GUI-scale slider resizes the UI, and measuring the
+                    // finger against the new density would make it run away.
+                    self.slider_density = density;
                     let frac = ((px - bar_x) / bar_w.max(1.0)).clamp(0.0, 1.0);
                     self.apply_slider_fraction(action, frac);
                 } else {
@@ -8801,6 +8837,7 @@ impl Launcher {
             }
             TouchPhase::Moved => {
                 if let Some((action, bar_x, bar_w)) = ACTIVE_SLIDER_DRAG.with(|c| c.get()) {
+                    let px = t.location.x as f32 / self.slider_density.max(0.001);
                     let frac = ((px - bar_x) / bar_w.max(1.0)).clamp(0.0, 1.0);
                     self.apply_slider_fraction(action, frac);
                 } else {
@@ -8830,7 +8867,9 @@ impl Launcher {
                 }
             }
             TouchPhase::Ended => {
-                self.press_rect = None;
+                // The wash and outline fade out with press_anim and are dropped
+                // once it reaches zero, so a release is smooth, not a snap.
+                self.touch_down = false;
                 if ACTIVE_SLIDER_DRAG.with(|c| c.take()).is_some() {
                     self.drag = None;
                 } else if let Some(drag) = self.drag.take() {
@@ -8850,6 +8889,7 @@ impl Launcher {
                 self.velocity.stop();
             }
             TouchPhase::Cancelled => {
+                self.touch_down = false;
                 ACTIVE_SLIDER_DRAG.with(|c| c.set(None));
                 self.drag = None;
                 self.press_rect = None;
@@ -9772,19 +9812,6 @@ fn decode_custom_gif(
 /// The hero backdrop the start screen draws behind its launch card, decoded once.
 static NEX_BACKDROP: std::sync::OnceLock<Option<(u32, u32, Vec<u8>)>> = std::sync::OnceLock::new();
 
-static NEX_GLOW: std::sync::OnceLock<Option<(u32, u32, Vec<u8>)>> = std::sync::OnceLock::new();
-
-/// The light the cave gives off: the crystals and the torches, blurred into a
-/// halo that is laid over the picture so those areas bloom. It is the same
-/// 414x414 framing as the picture, so the two line up pixel for pixel.
-fn nex_glow() -> Option<&'static (u32, u32, Vec<u8>)> {
-    NEX_GLOW
-        .get_or_init(|| {
-            horizon_client::hud::decode_bytes(include_bytes!("../../assets/nex/hero_glow.png")).ok()
-        })
-        .as_ref()
-}
-
 fn nex_backdrop() -> Option<&'static (u32, u32, Vec<u8>)> {
     NEX_BACKDROP
         .get_or_init(|| {
@@ -9793,23 +9820,14 @@ fn nex_backdrop() -> Option<&'static (u32, u32, Vec<u8>)> {
         .as_ref()
 }
 
-/// A one-way dark veil over `rect`, drawn as thin bands so the hero's text stays
-/// readable over any backdrop. `from`/`to` are 0..1 alphas.
+/// A one-way dark veil over `rect` so the hero's text stays readable over any
+/// backdrop. `from`/`to` are 0..1 alphas. It is one quad with a colour at each
+/// end, so the ramp is smooth: a stack of bands leaves a line at every seam.
 fn nex_veil(ui: &mut Ui, rect: [f32; 4], from: f32, to: f32, horizontal: bool) {
     let [x, y, w, h] = rect;
-    let steps = 24;
-    for i in 0..steps {
-        let t = i as f32 / (steps - 1) as f32;
-        let a = (from + (to - from) * t).clamp(0.0, 1.0);
-        let alpha = (a * 255.0) as u8;
-        if horizontal {
-            let bw = w / steps as f32 + 0.6;
-            ui.fill(x + w * (i as f32 / steps as f32), y, bw, h, horizon_client::hud::rgba(4, 4, 8, alpha));
-        } else {
-            let bh = h / steps as f32 + 0.6;
-            ui.fill(x, y + h * (i as f32 / steps as f32), w, bh, horizon_client::hud::rgba(4, 4, 8, alpha));
-        }
-    }
+    let shade = |a: f32| horizon_client::hud::rgba(4, 4, 8, (a.clamp(0.0, 1.0) * 255.0) as u8);
+    // `horizontal` means the veil is darker at the left edge, so it runs across x.
+    ui.fill_ramp(x, y, w, h, shade(from), shade(to), !horizontal);
 }
 
 /// A flat rounded button with centred text.
@@ -9939,30 +9957,6 @@ impl Launcher {
         // Darken the left half so the text sits on it, and the bottom for the buttons.
         nex_veil(ui, [x, y, w * 0.72, h], 0.72, 0.10, true);
         nex_veil(ui, [x, y + h * 0.55, w, h * 0.45], 0.0, 0.62, false);
-        // The cave's own light, laid on top so the crystals and torches bloom.
-        if let Some((gw, gh, rgba)) = nex_glow() {
-            let d = ui.density.max(0.001);
-            let k = ((w * d) / *gw as f32)
-                .max((h * d) / *gh as f32)
-                .ceil()
-                .max(1.0);
-            let px_w = *gw as f32 * k;
-            let px_h = *gh as f32 * k;
-            let cx = ((x + w * 0.5) * d).round();
-            let cy = ((y + h * 0.5) * d).round();
-            ui.set_clip(Some([x, y, w, h]));
-            ui.image_px(
-                "nex-glow",
-                *gw,
-                *gh,
-                rgba,
-                cx - px_w * 0.5,
-                cy - px_h * 0.5,
-                px_w,
-                px_h,
-            );
-            ui.set_clip(None);
-        }
         ui.stroke_rounded(x, y, w, h, 14.0, 1.2, nex_border());
 
         let pad = 22.0;
@@ -10438,35 +10432,65 @@ impl Launcher {
         let rw = left_w - pad * 2.0;
         let mut ry = body_y + 36.0;
         ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), "Theme");
-        // Six preset dots.
-        let swatches = [0x7C3AED, 0x38BDF8, 0x3EDC74, 0xFF5A4E, 0xFFB020, 0x8C949B];
-        let dot = 16.0;
-        let mut sx = x + pad + rw - swatches.len() as f32 * (dot + 6.0) + 6.0;
-        for c in swatches {
-            ui.rounded(sx, ry - 2.0, dot, dot, dot * 0.5, color::hex(c, 255));
-            sx += dot + 6.0;
+        // The seven presets, one dot each, right-aligned inside the card. A dot
+        // applies its preset on the spot: this row opens no second menu.
+        {
+            use horizon_client::ui_theme::ThemePreset;
+            let dot = 14.0;
+            let gap = 10.0;
+            let edge = x + pad + rw - 14.0;
+            let count = ThemePreset::ALL.len() as f32;
+            let group = count * dot + (count - 1.0) * gap;
+            let mut sx = edge - group;
+            for preset in ThemePreset::ALL {
+                let (_, _, accent, ..) = preset.palette_rgb();
+                let cy = ry + 6.0 - dot * 0.5;
+                ui.rounded(sx, cy, dot, dot, dot * 0.5, color::hex(accent, 255));
+                if preset == self.catalog.config.theme.preset {
+                    ui.stroke_rounded(
+                        sx - 2.5,
+                        cy - 2.5,
+                        dot + 5.0,
+                        dot + 5.0,
+                        (dot + 5.0) * 0.5,
+                        1.6,
+                        color::hex(0xFFFFFF, 235),
+                    );
+                }
+                self.targets
+                    .push(([sx - 5.0, ry - 7.0, dot + 10.0, 30.0], Action::SelectThemePreset(preset)));
+                sx += dot + gap;
+            }
         }
-        let theme_hit = [x + pad, ry - 6.0, rw, 26.0];
-        self.targets.push((theme_hit, Action::SettingsCat(SettingsCategory::Theme)));
         ry += 40.0;
 
         ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), "GUI scale");
         let slider_w = (rw * 0.5).max(80.0);
         let slider_x = x + pad + rw - slider_w - 52.0;
         ui.rounded(slider_x, ry + 6.0, slider_w, 4.0, 2.0, color::with_alpha(my3_text(), 0.15));
-        let pct = self.catalog.config.ui_scale_percent.max(85).min(130);
+        let pct = if self.catalog.config.ui_scale_percent == 0 {
+            100
+        } else {
+            self.catalog.config.ui_scale_percent.clamp(85, 130)
+        };
         let frac = ((pct as f32 - 85.0) / 45.0).clamp(0.0, 1.0);
         ui.rounded(slider_x, ry + 6.0, slider_w * frac.max(0.04), 4.0, 2.0, color::hex(0x8B5CF6, 255));
         ui.rounded(slider_x + slider_w * frac - 6.0, ry + 2.0, 12.0, 12.0, 6.0, color::hex(0xFFFFFF, 255));
-        let scale_label = format!("{}%", pct);
+        let scale_label = format!("{pct}%");
         ui.text(Face::Regular, 11.0, slider_x + slider_w + 12.0, ry + 2.0, my3_text(), &scale_label);
-        self.targets.push(([slider_x, ry - 4.0, slider_w, 22.0], Action::GuiScale));
+        // A real slider: the touch that lands on the track sets the value and
+        // keeps setting it while the finger drags.
+        if let Some(c) = ui.clip_rect([slider_x - 12.0, ry - 6.0, slider_w + 24.0, 30.0]) {
+            SLIDER_TRACK_TARGETS.with(|t| t.borrow_mut().push((c, Action::UiScale, slider_x, slider_w)));
+        }
         ry += 40.0;
 
-        for (label, on, action) in [
-            ("Dark background", self.catalog.config.dark_background, Action::ToggleDarkBackground),
-            ("Character on top of card", self.catalog.config.character_on_top, Action::ToggleCharacterOnTop),
-        ] {
+        // The account card carries no character, so it has no toggle either.
+        for (label, on, action) in [(
+            "Dark background",
+            self.catalog.config.dark_background,
+            Action::ToggleDarkBackground,
+        )] {
             ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), label);
             let tw = 38.0;
             let tx = x + pad + rw - tw;

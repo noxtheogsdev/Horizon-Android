@@ -46,6 +46,14 @@ pub(super) struct Launcher {
     game: Option<Box<dyn ApplicationHandler>>,
     cursor: (f64, f64),
     mouse_down: bool,
+    /// The last pointer event came from a finger rather than a mouse.
+    pub(super) touch_pointer: bool,
+    /// A finger is on the screen right now.
+    pub(super) touch_down: bool,
+    /// The UI density the slider being dragged was drawn at.
+    pub(super) slider_density: f32,
+    /// The last navigation came from a key or a gamepad, not a finger.
+    pub(super) key_nav: bool,
     feedback: Option<(pages::Action, Instant)>,
     install: Arc<Mutex<horizon_client::official_install::InstallProgress>>,
     install_paused: Arc<std::sync::atomic::AtomicBool>,
@@ -274,6 +282,10 @@ impl Launcher {
             game: None,
             cursor: (0.0, 0.0),
             mouse_down: false,
+            touch_pointer: false,
+            touch_down: false,
+            slider_density: 1.0,
+            key_nav: false,
             feedback: None,
             install: Arc::default(),
             install_paused: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -839,6 +851,7 @@ impl ApplicationHandler for Launcher {
             WindowEvent::CursorMoved { position, .. } => {
                 self.focus = None;
                 self.pending_focus = None;
+                self.touch_pointer = false;
                 self.cursor = (position.x, position.y);
                 Ok(())
             }
@@ -858,6 +871,7 @@ impl ApplicationHandler for Launcher {
             } => {
                 if state == ElementState::Pressed {
                     self.mouse_down = true;
+                    self.touch_pointer = false;
                     Ok(())
                 } else if std::mem::take(&mut self.mouse_down) {
                     self.activate(events)
@@ -1081,6 +1095,12 @@ impl ApplicationHandler for Launcher {
             if self.game.is_some() {
                 return;
             }
+        }
+        // Nothing stays painted once the finger is off the screen: the press
+        // state fades with press_anim and is dropped when it reaches zero, so a
+        // highlight can never outlive the touch as a stray box on the page.
+        if !self.touch_down && self.anim.press_anim < 0.02 {
+            self.press_rect = None;
         }
         if let Some(window) = &self.window {
             window.request_redraw();

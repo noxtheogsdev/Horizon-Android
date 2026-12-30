@@ -89,6 +89,8 @@ pub(super) struct Launcher {
     pub(super) friends_tab: u8,
     /// The control under the finger, drawn with a press highlight until release.
     pub(super) press_rect: Option<[f32; 4]>,
+    /// The action the finger landed on, so a dismissal is never drawn as a control.
+    pub(super) press_action: Option<pages::Action>,
     /// The notifications dropdown is open under the top bar's bell.
     pub(super) notifications: bool,
     /// "Clear all" was used, so the panel shows the caught-up state.
@@ -313,6 +315,7 @@ impl Launcher {
             logout_confirm: false,
             friends_tab: 0,
             press_rect: None,
+            press_action: None,
             notifications: false,
             notifications_cleared: false,
             social_menu: false,
@@ -539,6 +542,13 @@ impl Launcher {
                 } else {
                     crate::catalog::SettingsCategory::Overview
                 };
+            self.catalog.scroll = 0.0;
+            self.anim.trigger_page_transition();
+        } else if self.catalog.page == Page::Settings {
+            // The settings hub is one step in from the launcher's settings page;
+            // back returns there instead of offering to quit the app.
+            self.catalog.page = Page::NexSettings;
+            self.catalog.settings_category = crate::catalog::SettingsCategory::Overview;
             self.catalog.scroll = 0.0;
             self.anim.trigger_page_transition();
         } else if self.catalog.editing.take().is_none() {

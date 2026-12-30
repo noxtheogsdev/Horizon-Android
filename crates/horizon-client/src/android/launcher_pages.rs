@@ -2444,11 +2444,11 @@ impl Launcher {
         // own rect. The rect never moves or scales while the finger is down, and
         // only the alpha ramps, so the outline cannot flicker, re-rasterize
         // mid-press or shift the layout under it.
-        // A backdrop tap (closing a panel, skipping the intro) presses a rect the
-        // size of the screen; outlining it would paint a box over the whole page.
-        let backdrop = self
-            .press_rect
-            .is_some_and(|[_, _, w, h]| w * h >= 0.85 * ui.w * ui.h);
+        // A tap outside a panel or on the intro presses a dismissal target, whose
+        // rect is whatever shape the gap around the panel has. Those are not
+        // controls, so they are never drawn as pressed: the check is on the action
+        // the finger landed on, not on the size of the rect.
+        let backdrop = self.press_action.is_some_and(is_dismissal);
         if let Some([x, y, pw, ph]) = self.press_rect
             && self.anim.press_anim > 0.02
             && !backdrop
@@ -6846,6 +6846,7 @@ impl Launcher {
             audio.play_button_click();
         }
         let page_before = self.catalog.page;
+        let category_before = self.catalog.settings_category;
         match action {
             Some(Action::PauseInstall) => {
                 let next = !self.install_paused.load(Ordering::Relaxed);
@@ -8592,9 +8593,11 @@ impl Launcher {
             }
             None => {}
         }
-        // A tap that navigated must not leave its press outline on the new page.
-        if self.catalog.page != page_before {
+        // A tap that navigated must not leave its press outline on the new page,
+        // including a move between settings categories inside the same page.
+        if self.catalog.page != page_before || self.catalog.settings_category != category_before {
             self.press_rect = None;
+            self.press_action = None;
         }
         Ok(())
     }
@@ -8820,14 +8823,16 @@ impl Launcher {
             TouchPhase::Started => {
                 self.touch_down = true;
                 // Remember what the finger landed on, so the control can show it.
-                self.press_rect = self
+                let landed = self
                     .targets
                     .iter()
                     .rev()
                     .find(|([x, y, w, h], _)| {
                         (*x..*x + *w).contains(&px) && (*y..*y + *h).contains(&py)
                     })
-                    .map(|(rect, _)| *rect);
+                    .map(|(rect, action)| (*rect, *action));
+                self.press_rect = landed.map(|(rect, _)| rect);
+                self.press_action = landed.map(|(_, action)| action);
                 let hit_slider = SLIDER_TRACK_TARGETS.with(|list| {
                     list.borrow()
                         .iter()
@@ -9841,6 +9846,18 @@ fn nex_backdrop() -> Option<&'static (u32, u32, Vec<u8>)> {
         .as_ref()
 }
 
+/// The actions that only exist to dismiss something when the user taps outside a
+/// panel. A press on one of these must not be drawn as a pressed control.
+fn is_dismissal(action: Action) -> bool {
+    matches!(
+        action,
+        Action::CloseQuickMenu
+            | Action::CloseSocialMenu
+            | Action::CloseNotifications
+            | Action::SkipIntro
+    )
+}
+
 /// A one-way dark veil over `rect` so the hero's text stays readable over any
 /// backdrop. `from`/`to` are 0..1 alphas. It is one quad with a colour at each
 /// end, so the ramp is smooth: a stack of bands leaves a line at every seam.
@@ -10457,7 +10474,7 @@ impl Launcher {
         // video, diagnostics, accounts); the dots and the rest of the row are not.
         let label_w = ui.measure(Face::Regular, 12.0, "Theme");
         self.targets.push((
-            [x + pad - 4.0, ry - 7.0, label_w + 12.0, 30.0],
+            [x + pad - 4.0, ry - 14.0, label_w + 12.0, 48.0],
             Action::SettingsCat(SettingsCategory::Theme),
         ));
         // The seven presets, one dot each, right-aligned inside the card. A dot

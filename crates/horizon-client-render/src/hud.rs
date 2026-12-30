@@ -1418,6 +1418,23 @@ impl HudBatch {
             });
         }
     }
+    /// A quad whose four corners carry their own colours, which the shader
+    /// interpolates across the face. A gradient in one draw call, so a ramp
+    /// never shows the seams a stack of translucent bands would.
+    pub fn fill_ramp(&mut self, atlas: &HudAtlas, p: [[f32; 2]; 4], colors: [u32; 4]) {
+        let r = atlas.white;
+        let uv = [(r.u0 + r.u1) / 2.0, (r.v0 + r.v1) / 2.0];
+        for i in [0, 1, 2, 0, 2, 3] {
+            self.vertices.push(HudVertex {
+                pos: p[i],
+                uv,
+                color: colors[i],
+                depth: 0.0,
+                glint_uv: [0.0, 0.0],
+                text: 0,
+            });
+        }
+    }
     pub fn text_width(atlas: &HudAtlas, text: &str) -> f32 {
         atlas.font.width(text)
     }

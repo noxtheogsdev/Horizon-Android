@@ -85,5 +85,5 @@ jobs:
           set -euo pipefail
           gh release create "feather-apk-${GITHUB_RUN_NUMBER}" "$APK_FILE" SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Horizon Android feather UI APK (build ${GITHUB_RUN_NUMBER})" \
+            --title "Nex Launcher feather UI APK (build ${GITHUB_RUN_NUMBER})" \
             --notes "arm64-v8a public dev APK built from branch feather-ui at ${GITHUB_SHA}. Package dev.horizon.android.dev, signed with a throwaway development key, so it installs alongside the existing app. Experimental build."

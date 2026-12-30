@@ -1488,7 +1488,7 @@ impl Launcher {
         // One plain bell, no count badge; it opens the notifications panel.
         let bell = [rx, bar_y + 2.0, 26.0, 26.0];
         draw_bell_glyph(
-            ui,
+            &mut ui,
             bell[0] + 13.0,
             bell[1] + 12.0,
             15.0,

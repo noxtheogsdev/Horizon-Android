@@ -336,6 +336,8 @@ pub(super) enum Action {
     /// Open one of the social links in the browser.
     SocialLink(u8),
     CloseNotifications,
+    /// The notifications panel's own close button: a control, so it highlights.
+    CloseNotificationsButton,
     ClearNotifications,
     ViewAllNotifications,
     Next,
@@ -6880,13 +6882,13 @@ impl Launcher {
                 self.quick_menu = false;
                 self.catalog.page = Page::Account;
                 self.catalog.scroll = 0.0;
-                self.anim.trigger_page_transition();
+                self.transition();
             }
             Some(Action::QuickSettings) => {
                 self.quick_menu = false;
                 self.catalog.page = Page::NexSettings;
                 self.catalog.scroll = 0.0;
-                self.anim.trigger_page_transition();
+                self.transition();
             }
             Some(Action::QuickCosmetics) => {
                 self.quick_menu = false;
@@ -6905,6 +6907,7 @@ impl Launcher {
                 self.notifications ^= true;
             }
             Some(Action::CloseNotifications) => self.notifications = false,
+            Some(Action::CloseNotificationsButton) => self.notifications = false,
             Some(Action::ToggleSocialMenu) => {
                 self.social_menu ^= true;
             }
@@ -6923,7 +6926,7 @@ impl Launcher {
             Some(Action::ViewAllNotifications) => {
                 self.notifications = false;
                 self.catalog.page = Page::News;
-                self.anim.trigger_page_transition();
+                self.transition();
             }
             Some(Action::AskLogOut) => {
                 self.logout_confirm = true;
@@ -6960,17 +6963,17 @@ impl Launcher {
             Some(Action::OpenNews) => {
                 self.catalog.page = Page::News;
                 self.catalog.scroll = 0.0;
-                self.anim.trigger_page_transition();
+                self.transition();
             }
             Some(Action::CloseNews) => {
                 self.catalog.page = Page::Play;
                 self.catalog.scroll = 0.0;
-                self.anim.trigger_page_transition();
+                self.transition();
             }
             Some(Action::NewsUpdate) => {
                 self.catalog.page = Page::Play;
                 self.catalog.scroll = 0.0;
-                self.anim.trigger_page_transition();
+                self.transition();
                 self.catalog.status = "Checking for an update...".into();
             }
             Some(Action::ChangeCape) => {
@@ -6993,7 +6996,7 @@ impl Launcher {
                     self.catalog.page = Page::Settings;
                 }
                 self.catalog.scroll = 0.0;
-                self.anim.trigger_page_transition();
+                self.transition();
             }
             Some(Action::OpenProject(index)) => {
                 if let Some(project) = self.catalog.results.get(index).cloned() {
@@ -7598,7 +7601,7 @@ impl Launcher {
             }
             Some(Action::SetCompilerMode(mode)) => {
                 self.catalog.compiler_mode = mode;
-                self.anim.trigger_page_transition();
+                self.transition();
             }
             Some(Action::CompilerRunQuery) => {
                 crate::platform::hide();
@@ -7617,7 +7620,7 @@ impl Launcher {
                 self.catalog.page = crate::catalog::Page::Installed;
                 self.catalog.installed_sub_tab = crate::catalog::InstalledSubTab::FileManager;
                 self.catalog.fm_navigate(&self.home, rel_dir.to_owned());
-                self.anim.trigger_page_transition();
+                self.transition();
                 self.catalog.status = format!("Opened '{rel_dir}' in Profile File Manager.");
             }
             Some(Action::Import(kind)) => {
@@ -8232,17 +8235,19 @@ impl Launcher {
                 if tab == crate::catalog::InstalledSubTab::FileManager {
                     self.catalog.refresh_fm(&self.home);
                 }
-                self.anim.trigger_page_transition();
+                self.transition();
             }
             Some(Action::SetInstalledFilter(filter)) => {
                 self.catalog.installed_filter = filter;
                 self.catalog.scroll = 0.0;
-                self.anim.trigger_page_transition();
+                self.transition();
             }
             Some(Action::CycleInstalledSort) => {
                 self.catalog.installed_sort = self.catalog.installed_sort.next();
                 self.catalog.sort_local_items();
                 self.catalog.scroll = 0.0;
+                self.press_rect = None;
+                self.press_action = None;
             }
             Some(Action::ExportLocal(idx)) => {
                 if let Some(item) = self.catalog.local.get(idx).cloned() {
@@ -8285,7 +8290,7 @@ impl Launcher {
             }
             Some(Action::FmNavigateRoot(rel)) => {
                 self.catalog.fm_navigate(&self.home, (*rel).to_owned());
-                self.anim.trigger_page_transition();
+                self.transition();
             }
             Some(Action::FmBreadcrumb(depth)) => {
                 if depth == 0 {
@@ -8600,6 +8605,14 @@ impl Launcher {
             self.press_action = None;
         }
         Ok(())
+    }
+
+    /// Move to new content. The transition plays and any press highlight from the
+    /// tap that caused it is dropped, so it never fades over the new content.
+    pub(super) fn transition(&mut self) {
+        self.press_rect = None;
+        self.press_action = None;
+        self.anim.trigger_page_transition();
     }
 
     fn toggle_bundled_mod(&mut self, id: &'static str) -> Result<()> {
@@ -10754,7 +10767,7 @@ impl Launcher {
         ui.text(Face::SemiBold, 13.0, x + 14.0, y + 9.0, my3_text(), "Notifications");
         let close = [x + panel_w - 32.0, y + 4.0, 28.0, 24.0];
         ui.icon(Icon::Close, close[0] + 7.0, close[1] + 5.0, 14.0, my3_muted());
-        self.targets.push((close, Action::CloseNotifications));
+        self.targets.push((close, Action::CloseNotificationsButton));
         let mut ry = y + head_h;
         if cleared {
             ui.text(Face::Regular, 11.5, x + 14.0, ry + 16.0, my3_muted(), "You are all caught up.");

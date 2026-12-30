@@ -2248,7 +2248,8 @@ impl Launcher {
         if !in_progress_dialog {
             let show_corner_links = page == Page::Settings
                 && self.catalog.settings_category == SettingsCategory::Overview;
-            let status = self.error.as_deref().unwrap_or(&self.catalog.status);
+            let status = self.error.as_deref().unwrap_or(&self.catalog.status).to_owned();
+            let is_error = self.error.is_some();
             if !status.is_empty() && !page.is_catalog() {
                 let max_snack_w = if show_corner_links {
                     (content_w - 224.0).max(120.0)
@@ -2257,7 +2258,7 @@ impl Launcher {
                 };
                 let snack_w = max_snack_w.min(460.0);
                 let snack_x = content_x + (content_w - snack_w) * 0.5;
-                self.draw_status_toast(&mut ui, snack_x, 62.0, snack_w, status, self.error.is_some());
+                self.draw_status_toast(&mut ui, snack_x, 62.0, snack_w, &status, is_error);
             }
             if show_corner_links {
                 button(

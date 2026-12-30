@@ -47,6 +47,31 @@ fn store_body(name: &str, w: u32, h: u32, rgba: &[u8]) {
             px.push((u32::from(alpha) << 24) | rgb);
         }
     }
+    // A legacy 64x32 skin, or a 64x64 file that kept the legacy layout, has no
+    // left arm and leg of its own: mirror the right ones so the figure stands
+    // with four limbs instead of one arm and one leg.
+    let at = |px: &Vec<u32>, x: u32, y: u32| px[(y * 64 + x) as usize];
+    let empty = |px: &Vec<u32>, x0: u32, y0: u32, w: u32, h: u32| {
+        (0..h).all(|y| (0..w).all(|x| at(px, x0 + x, y0 + y) >> 24 == 0))
+    };
+    if empty(&px, 36, 52, 4, 12) {
+        for y in 0..12 {
+            for x in 0..4 {
+                let src = at(&px, 44 + x, 20 + y);
+                let i = ((52 + y) * 64 + (36 + x)) as usize;
+                px[i] = src;
+            }
+        }
+    }
+    if empty(&px, 20, 52, 4, 12) {
+        for y in 0..12 {
+            for x in 0..4 {
+                let src = at(&px, 4 + x, 20 + y);
+                let i = ((52 + y) * 64 + (20 + x)) as usize;
+                px[i] = src;
+            }
+        }
+    }
     if let Ok(mut map) = bodies().lock() {
         map.insert(name.to_owned(), Some(px));
     }

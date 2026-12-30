@@ -1541,23 +1541,25 @@ impl<'a> Ui<'a> {
                     }
                 }
                 None => {
-                    // No skin yet: a plain figure in Steve's colours.
+                    // No skin yet: Steve, drawn flat. Arms are a sleeve over the
+                    // hand, legs trousers over the shoe, the body his shirt.
                     const SKIN: u32 = 0xC68E5E;
                     const SHIRT: u32 = 0x00_AFAF;
                     const PANTS: u32 = 0x3B3B9E;
                     const SHOE: u32 = 0x4B4B4B;
-                    let tone = match i {
-                        0 | 1 => SHIRT,
-                        2 | 3 => PANTS,
-                        4 => SHIRT,
-                        _ => SKIN,
-                    };
-                    self.fill(px, py, pw, ph, color::hex(tone, 255));
-                    if i == 2 || i == 3 {
-                        self.fill(px, py + ph * 0.8, pw, ph * 0.2, color::hex(SHOE, 255));
-                    }
-                    if i == 5 {
-                        self.avatar_head_2d(px, py, pw, player_name);
+                    match i {
+                        0 | 1 => {
+                            self.fill(px, py, pw, ph, color::hex(SKIN, 255));
+                            self.fill(px, py, pw, ph * 0.55, color::hex(SHIRT, 255));
+                        }
+                        2 | 3 => {
+                            self.fill(px, py, pw, ph, color::hex(PANTS, 255));
+                            self.fill(px, py + ph * 0.82, pw, ph * 0.18, color::hex(SHOE, 255));
+                        }
+                        4 => {
+                            self.fill(px, py, pw, ph, color::hex(SHIRT, 255));
+                        }
+                        _ => self.avatar_head_2d(px, py, pw, player_name),
                     }
                 }
             }

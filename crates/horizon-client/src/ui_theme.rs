@@ -3808,78 +3808,99 @@ fn wrapping_lines(ui: &Ui, face: Face, size: f32, text: &str, max_w: f32) -> Vec
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ThemePreset {
-    ObsidianViolet,
-    CyberCyan,
     #[default]
-    EmeraldForest,
-    CrimsonEmber,
-    SolarGold,
-    SakuraRose,
-    DaylightFrost,
+    #[serde(alias = "emerald-forest", alias = "obsidian-violet", alias = "daylight-frost")]
+    FeatherMint,
+    #[serde(alias = "cyber-cyan")]
+    MidnightNavy,
+    #[serde(alias = "solar-gold")]
+    GraphiteAmber,
+    #[serde(alias = "sakura-rose")]
+    SakuraNight,
+    DeepTeal,
+    #[serde(alias = "crimson-ember")]
+    Ember,
+    FeatherBlack,
+    /// Not a tile in the preset grid: the state the custom colour controls set.
     Custom,
 }
 
 impl ThemePreset {
-    pub const ALL: [Self; 8] = [
-        Self::ObsidianViolet,
-        Self::CyberCyan,
-        Self::EmeraldForest,
-        Self::CrimsonEmber,
-        Self::SolarGold,
-        Self::SakuraRose,
-        Self::DaylightFrost,
-        Self::Custom,
+    pub const ALL: [Self; 7] = [
+        Self::FeatherMint,
+        Self::MidnightNavy,
+        Self::GraphiteAmber,
+        Self::SakuraNight,
+        Self::DeepTeal,
+        Self::Ember,
+        Self::FeatherBlack,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::ObsidianViolet => "Obsidian Violet",
-            Self::CyberCyan => "Cyber Cyan",
-            Self::EmeraldForest => "Emerald Forest",
-            Self::CrimsonEmber => "Crimson Ember",
-            Self::SolarGold => "Solar Gold",
-            Self::SakuraRose => "Sakura Rose",
-            Self::DaylightFrost => "Daylight Frost",
+            Self::FeatherMint => "Feather Mint",
+            Self::MidnightNavy => "Midnight Navy",
+            Self::GraphiteAmber => "Graphite Amber",
+            Self::SakuraNight => "Sakura Night",
+            Self::DeepTeal => "Deep Teal",
+            Self::Ember => "Ember",
+            Self::FeatherBlack => "Feather Black",
             Self::Custom => "Custom Theme",
         }
     }
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            Self::ObsidianViolet => "Signature Horizon dark violet",
-            Self::CyberCyan => "Deep slate with electric cyan",
-            Self::EmeraldForest => "Feather dark with a mint green accent",
-            Self::CrimsonEmber => "Obsidian ruby with warm coral",
-            Self::SolarGold => "Dark bronze with radiant amber",
-            Self::SakuraRose => "Twilight plum with blossom pink",
-            Self::DaylightFrost => "High-contrast Material 3 light",
+            Self::FeatherMint => "Near-black with a mint accent",
+            Self::MidnightNavy => "Deep navy, cool blue accent",
+            Self::GraphiteAmber => "Neutral graphite, warm amber",
+            Self::SakuraNight => "Dark plum with soft pink",
+            Self::DeepTeal => "Ocean teal on near-black",
+            Self::Ember => "Charcoal with a hot ember accent",
+            Self::FeatherBlack => "True black with a warm red accent",
             Self::Custom => "Personalized colors & gradients",
         }
     }
 
+    /// `(text_primary_rgb, text_muted_rgb)` for a dark rendering of this preset.
+    /// Only Feather Black overrides the launcher's standard ink: a true-black
+    /// background wants a slightly softer body text and a dimmer muted tone
+    /// than a lifted near-black does.
+    pub fn text_rgb(self) -> (u32, u32) {
+        match self {
+            Self::FeatherBlack => (0xF0F2F4, 0x8C949B),
+            _ => (0xF4F7FB, 0xB4C2D4),
+        }
+    }
+
     /// Returns `(bg_rgb, surface_rgb, accent_rgb, grad_start_rgb, grad_mid_rgb, grad_end_rgb, is_light)`
+    ///
+    /// Every preset keeps the same relationships the launcher was tuned around:
+    /// the surface is a lift of the background tinted toward the accent, the
+    /// gradient stops are deep tints of the same family, and the accent stays
+    /// well clear of the background so labels and icons read at a glance.
     pub fn palette_rgb(self) -> (u32, u32, u32, u32, u32, u32, bool) {
         match self {
-            Self::ObsidianViolet | Self::Custom => (
-                0x13111C, 0x1D192B, 0x9A7BFF, 0x161129, 0x1E1638, 0x0E0C16, false,
+            Self::FeatherMint | Self::Custom => (
+                0x12161A, 0x1D2328, 0x3EDC74, 0x12211A, 0x16301F, 0x0C1512, false,
             ),
-            Self::CyberCyan => (
-                0x0C131F, 0x152033, 0x38BDF8, 0x0D1B2E, 0x102942, 0x09101B, false,
+            Self::MidnightNavy => (
+                0x0B1020, 0x18203B, 0x4C8DFF, 0x0C1730, 0x12203F, 0x070B17, false,
             ),
-            Self::EmeraldForest => (
-                0x181A1C, 0x24272B, 0x3EDC74, 0x12251A, 0x17321F, 0x0D1912, false,
+            Self::GraphiteAmber => (
+                0x17181A, 0x25262A, 0xFFB020, 0x1F1B14, 0x2A2418, 0x121114, false,
             ),
-            Self::CrimsonEmber => (
-                0x191013, 0x26181D, 0xF87171, 0x261219, 0x361922, 0x120B0E, false,
+            Self::SakuraNight => (
+                0x1A1216, 0x2C1E28, 0xFF7BA9, 0x25141C, 0x331B27, 0x130B0F, false,
             ),
-            Self::SolarGold => (
-                0x18140D, 0x251F15, 0xFBBF24, 0x241C0F, 0x332714, 0x120F0A, false,
+            Self::DeepTeal => (
+                0x0C1618, 0x152629, 0x2FD3C0, 0x0B1F22, 0x0F2B2D, 0x07100F, false,
             ),
-            Self::SakuraRose => (
-                0x18111A, 0x261A29, 0xF472B6, 0x251429, 0x341C3A, 0x110C13, false,
+            Self::Ember => (
+                0x17100F, 0x2B1D1A, 0xFF5A4E, 0x241110, 0x331816, 0x120B0A, false,
             ),
-            Self::DaylightFrost => (
-                0xF3F1FA, 0xFFFFFF, 0x6750A4, 0xEDE8FA, 0xF5F2FC, 0xE4DDF8, true,
+            Self::FeatherBlack => (
+                0x050608, 0x14171A, 0xE5484D, 0x180A0B, 0x261012, 0x030405, false,
             ),
         }
     }
@@ -4015,16 +4036,16 @@ pub struct LauncherThemeConfig {
 impl Default for LauncherThemeConfig {
     fn default() -> Self {
         Self {
-            preset: ThemePreset::EmeraldForest,
+            preset: ThemePreset::FeatherMint,
             appearance: ThemeAppearance::Dark,
             background_mode: BackgroundMode::Solid,
-            custom_bg_hex: "#181A1C".into(),
-            custom_surface_hex: "#24272B".into(),
+            custom_bg_hex: "#12161A".into(),
+            custom_surface_hex: "#1D2328".into(),
             custom_accent_hex: "#3EDC74".into(),
             gradient_direction: GradientDirection::DiagonalDown,
-            gradient_start_hex: "#12251A".into(),
-            gradient_mid_hex: "#17321F".into(),
-            gradient_end_hex: "#0D1912".into(),
+            gradient_start_hex: "#12211A".into(),
+            gradient_mid_hex: "#16301F".into(),
+            gradient_end_hex: "#0C1512".into(),
             gradient_mid_pos: 0.50,
             use_three_stops: true,
         }
@@ -4181,11 +4202,7 @@ impl LauncherThemeConfig {
     pub fn resolve(&self) -> ResolvedTheme {
         let (def_bg, def_surf, def_acc, def_gs, def_gm, def_ge, preset_light) =
             self.preset.palette_rgb();
-        let is_light = if self.preset == ThemePreset::DaylightFrost {
-            true
-        } else {
-            self.appearance == ThemeAppearance::Light || preset_light
-        };
+        let is_light = self.appearance == ThemeAppearance::Light || preset_light;
         // A preset owns its colours: the hex fields are the Custom preset's
         // settings, and `apply_preset` copies a preset's palette into them only
         // so the editor opens on the values it is showing. Reading the preset's
@@ -4195,7 +4212,7 @@ impl LauncherThemeConfig {
 
         let mut bg_rgb = if custom {
             parse_hex_color(&self.custom_bg_hex).unwrap_or(def_bg)
-        } else if is_light && self.preset != ThemePreset::DaylightFrost {
+        } else if is_light {
             blend_rgb(0xF4F2FA, def_acc, 0.06)
         } else {
             def_bg
@@ -4317,8 +4334,13 @@ impl LauncherThemeConfig {
         } else {
             0xFFFFFF
         };
-        let text_primary_rgb = if is_light { 0x1A1626 } else { 0xF4F7FB };
-        let text_muted_rgb = if is_light { 0x4A4460 } else { 0xB4C2D4 };
+        let (preset_text_rgb, preset_muted_rgb) = if custom {
+            (0xF4F7FB, 0xB4C2D4)
+        } else {
+            self.preset.text_rgb()
+        };
+        let text_primary_rgb = if is_light { 0x1A1626 } else { preset_text_rgb };
+        let text_muted_rgb = if is_light { 0x4A4460 } else { preset_muted_rgb };
 
         // Solid fallback even if gradient mode is active
         let solid_fallback_rgb = if self.background_mode == BackgroundMode::Gradient {
@@ -4734,13 +4756,25 @@ mod tests {
         cfg.custom_bg_hex = "invalid".into();
         cfg.gradient_mid_pos = 99.0;
         cfg.sanitize();
-        assert_eq!(cfg.custom_bg_hex, "#13111C");
+        assert_eq!(cfg.custom_bg_hex, "#12161A");
         assert_eq!(cfg.gradient_mid_pos, 0.85);
 
-        cfg.apply_preset(ThemePreset::DaylightFrost);
+        cfg.apply_preset(ThemePreset::DeepTeal);
+        cfg.appearance = ThemeAppearance::Light;
         let light = cfg.resolve();
         assert!(light.is_light);
         assert_ne!(light.bg_solid, light.text_primary);
+
+        // Every preset keeps a card surface that sits visibly above its background.
+        for preset in ThemePreset::ALL {
+            cfg.apply_preset(preset);
+            cfg.appearance = ThemeAppearance::Dark;
+            let dark = cfg.resolve();
+            assert!(!dark.is_light);
+            assert_ne!(dark.surface_dim, dark.bg_solid, "{} card lifts off its background", preset.label());
+            assert_ne!(dark.accent, dark.bg_solid);
+            assert_ne!(dark.border, dark.bg_solid);
+        }
 
         cfg.background_mode = BackgroundMode::Gradient;
         cfg.gradient_direction = GradientDirection::DiagonalDown;

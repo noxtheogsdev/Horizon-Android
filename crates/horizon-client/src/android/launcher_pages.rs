@@ -10453,8 +10453,15 @@ impl Launcher {
         let rw = left_w - pad * 2.0;
         let mut ry = body_y + 36.0;
         ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), "Theme");
+        // The label is the door to the full settings screen (themes, controls,
+        // video, diagnostics, accounts); the dots and the rest of the row are not.
+        let label_w = ui.measure(Face::Regular, 12.0, "Theme");
+        self.targets.push((
+            [x + pad - 4.0, ry - 7.0, label_w + 12.0, 30.0],
+            Action::SettingsCat(SettingsCategory::Theme),
+        ));
         // The seven presets, one dot each, right-aligned inside the card. A dot
-        // applies its preset on the spot: this row opens no second menu.
+        // applies its preset on the spot.
         {
             use horizon_client::ui_theme::ThemePreset;
             let dot = 14.0;

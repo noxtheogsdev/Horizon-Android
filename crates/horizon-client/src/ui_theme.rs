@@ -927,7 +927,13 @@ impl Cache {
         }
         // Fit project icons (<= 48x48) and wide gallery screenshots (<= 96x54) into the dedicated
         // bottom image band (`y: 320..512`) so they never overflow the atlas shelf.
-        let (max_w, max_h) = if w > h * 4 / 3 { (96u32, 54u32) } else { (48u32, 48u32) };
+        // Project icons and gallery shots keep their small budget; a square image
+        // may use the whole band, which is what the launcher's hero backdrop does.
+        let (max_w, max_h) = if w > h * 4 / 3 {
+            (96u32, 54u32)
+        } else {
+            (512u32, 512u32)
+        };
         let (tw, th, mut masked) = if w > max_w || h > max_h {
             let scale = (max_w as f32 / w as f32).min(max_h as f32 / h as f32);
             let nw = ((w as f32 * scale).round() as u32).clamp(1, max_w);

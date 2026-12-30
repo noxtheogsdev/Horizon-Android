@@ -265,7 +265,7 @@ pub const BUILTIN_SHADERS: [(&str, &str, &str, u64); 10] = [
     ),
     (
         "horizon_reflections",
-        "Horizon Water & Shadows",
+        "Nex Water & Shadows",
         "Planar water reflections, 1024px real-time shadow mapping, terrain surface shading, and filmic tone mapping.",
         88_900,
     ),
@@ -277,7 +277,7 @@ pub const BUILTIN_SHADERS: [(&str, &str, &str, u64); 10] = [
     ),
     (
         "vibrant_pbr",
-        "Horizon Vibrant PBR",
+        "Nex Vibrant PBR",
         "LabPBR-ready surface contrast, warm blocklight tinting, atmospheric sky gradient, and filmic ACES color grading.",
         82_300,
     ),
@@ -324,19 +324,19 @@ pub const HORIZON_SHADER_STORE_LIBRARY: [(&str, &str, &str, u64); 12] = [
     ),
     (
         "complementary_horizon",
-        "Complementary Reimagined (Horizon)",
+        "Complementary Reimagined (Nex)",
         "Balanced atmospheric lighting, planar water reflections, crisp block outlines, warm torchlight, and lush sky gradients.",
         142_800,
     ),
     (
         "bsl_horizon",
-        "BSL Atmosphere & Bloom (Horizon)",
+        "BSL Atmosphere & Bloom (Nex)",
         "Cinematic soft sunlight, volumetric-style horizon haze, water surface ripples, and natural filmic color grading.",
         131_500,
     ),
     (
         "sildurs_vibrant_horizon",
-        "Sildur's Vibrant Lite (Horizon)",
+        "Sildur's Vibrant Lite (Nex)",
         "High-saturation sunbeams, warm sunset skies, waving foliage & water, and punchy shadow contrast tuned for mobile.",
         125_400,
     ),
@@ -423,7 +423,7 @@ name = "Golden Hour"
 version = "1.0.0"
 api = "0.1"
 description = "Warm amber-gold sunlight, directional golden rim lighting, shimmering water, and a soft bloom halo."
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 shared = ["common.wgsl"]
 
@@ -604,7 +604,7 @@ name = "Soft Glow"
 version = "1.0.0"
 api = "0.1"
 description = "Dreamy pastel sky, soft radiant bloom halo across bright surfaces, and lifted velvet shadows."
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 
 [sky]
@@ -688,11 +688,11 @@ fn post(input: PostInput) -> vec4<f32> {
                 MANIFEST,
                 r#"schema = 1
 id = "horizon_reflections"
-name = "Horizon Water & Shadows"
+name = "Nex Water & Shadows"
 version = "1.0.0"
 api = "0.1"
 description = "Planar water reflections with wave ripples, 1024px real-time PCF shadow mapping, and filmic tone mapping."
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 shared = ["common.wgsl"]
 
@@ -922,7 +922,7 @@ name = "Waving Foliage & Wind"
 version = "1.0.0"
 api = "0.1"
 description = "Lively wind vertex animation for leaves, grass, crops, and water waves with lush emerald foliage subsurface lighting."
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 
 [sky]
@@ -1044,11 +1044,11 @@ fn post(input: PostInput) -> vec4<f32> {
                 MANIFEST,
                 r#"schema = 1
 id = "vibrant_pbr"
-name = "Horizon Vibrant PBR"
+name = "Nex Vibrant PBR"
 version = "1.0.0"
 api = "0.1"
 description = "Physical directional sun shading, specular micro-highlights, warm blocklight tinting, and ACES filmic grading."
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 
 [sky]
@@ -1153,7 +1153,7 @@ name = "Crystal Water & Atmosphere"
 version = "1.0.0"
 api = "0.1"
 description = "Caribbean turquoise water with shimmering caustics, planar reflections, underwater light shafts, and coastal sky."
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 
 [sky]
@@ -1289,7 +1289,7 @@ name = "Cinema Grade & Bloom"
 version = "1.0.0"
 api = "0.1"
 description = "Hollywood teal-and-orange split toning, dramatic key/fill terrain lighting, anamorphic bloom, and cinema vignette."
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 shared = ["common.wgsl"]
 
@@ -1416,7 +1416,7 @@ name = "Nether & Cave Ember Lights"
 version = "1.0.0"
 api = "0.1"
 description = "Flickering 3D colored block lighting for torches, lanterns, lava, soul fire, and amethyst with smoldering ember glow."
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 
 [sky]
@@ -1515,7 +1515,7 @@ name = "Crisp Contrast (Low-End Fast)"
 version = "1.0.0"
 api = "0.1"
 description = "Ultra-fast directional block shading, vivid sky contrast, and punchy color vibrancy with near-zero GPU cost."
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 
 [sky]
@@ -1601,7 +1601,7 @@ name = "Aurora Night & Weather"
 version = "1.0.0"
 api = "0.1"
 description = "Dancing emerald and violet aurora borealis ribbons, aurora-reflected terrain and water, and glowing rain & snow."
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 
 [sky]
@@ -1720,7 +1720,7 @@ name = "Golden Hour HDR (API 0.2)"
 version = "1.0.0"
 api = "0.2"
 description = "Golden Hour written for shader API 0.2 in linear light with warm sunset halo and bloom."
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 shared = ["common.wgsl"]
 
@@ -1866,7 +1866,7 @@ fn post(input: PostInput) -> vec4<f32> {
                 .iter()
                 .find(|(sid, _, _, _)| *sid == clean_id)
                 .map(|(_, t, d, _)| (*t, *d))
-                .unwrap_or(("Horizon Shader Pack", "Curated Horizon native shader pack."));
+                .unwrap_or(("Nex Shader Pack", "Curated Nex native shader pack."));
             add(
                 MANIFEST,
                 &format!(
@@ -1876,7 +1876,7 @@ name = "{title}"
 version = "1.0.0"
 api = "0.1"
 description = "{desc}"
-authors = ["Horizon"]
+authors = ["Nex"]
 license = "MIT"
 
 [sky]

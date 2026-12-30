@@ -1458,7 +1458,7 @@ impl Launcher {
             if page == Page::NexSettings {
                 // The mockup puts a sun at the foot of the rail: appearance.
                 draw_sun_glyph(
-                    ui,
+                    &mut ui,
                     rect[0] + rect[2] * 0.5,
                     rect[1] + tile_h * 0.5,
                     9.0,
@@ -9861,7 +9861,7 @@ impl Launcher {
     }
 
     /// The four news cards under the hero.
-    fn nex_news_row(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, compact: bool) {
+    fn nex_news_row(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, _compact: bool) {
         let cards: [(&str, &str, Action); 4] = [
             ("Run 28 is out", "Nex menus everywhere", Action::OpenNews),
             ("47 shader packs", "Tap Install to activate", Action::Page(Page::Shaders)),

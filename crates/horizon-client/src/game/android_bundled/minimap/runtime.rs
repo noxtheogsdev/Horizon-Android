@@ -4,7 +4,7 @@
 // Horizon's official Minimap, formerly the WebAssembly mod and before that a
 // built-in extra: a map of the terrain around the player in a corner, in map
 // colours, square or round, north up or turning with the player, drawn by
-// Horizon's own minimap. Its settings are the WebAssembly mod's files
+// Nex's own minimap. Its settings are the WebAssembly mod's files
 // (`horizon-mods/.horizon-mod-data/minimap/corner`, `size`, `shape`, `zoom`,
 // `rotate`), so a player keeps them. This file is both the mod's Cargo
 // library (its tests) and the module the bundle adds to the game.
@@ -13,7 +13,7 @@
 pub const ID: &str = "minimap";
 pub const NAME: &str = "Minimap";
 pub const VERSION: &str = "2.0.0";
-pub const DESCRIPTION: &str = "A map of the terrain around you in a corner, in map colours, square or round, north up or turning with you. Horizon's own.";
+pub const DESCRIPTION: &str = "A map of the terrain around you in a corner, in map colours, square or round, north up or turning with you. Nex's own.";
 /// The corners, as the settings files name them and the page labels them.
 pub const CORNERS: [(&str, &str); 4] = [
     ("top_left", "Top left"),

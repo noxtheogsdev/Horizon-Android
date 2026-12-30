@@ -4109,32 +4109,6 @@ impl ThemePreset {
         Self::FeatherBlack,
     ];
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::FeatherMint => "Feather Mint",
-            Self::MidnightNavy => "Midnight Navy",
-            Self::GraphiteAmber => "Graphite Amber",
-            Self::SakuraNight => "Sakura Night",
-            Self::DeepTeal => "Deep Teal",
-            Self::Ember => "Ember",
-            Self::FeatherBlack => "Feather Black",
-            Self::Custom => "Custom Theme",
-        }
-    }
-
-    pub fn subtitle(self) -> &'static str {
-        match self {
-            Self::FeatherMint => "Near-black with a mint accent",
-            Self::MidnightNavy => "Deep navy, cool blue accent",
-            Self::GraphiteAmber => "Neutral graphite, warm amber",
-            Self::SakuraNight => "Dark plum with soft pink",
-            Self::DeepTeal => "Ocean teal on near-black",
-            Self::Ember => "Charcoal with a hot ember accent",
-            Self::FeatherBlack => "True black with a warm red accent",
-            Self::Custom => "Personalized colors & gradients",
-        }
-    }
-
     /// `(text_primary_rgb, text_muted_rgb)` for a dark rendering of this preset.
     /// Only Feather Black overrides the launcher's standard ink: a true-black
     /// background wants a slightly softer body text and a dimmer muted tone
@@ -5046,7 +5020,7 @@ mod tests {
             cfg.appearance = ThemeAppearance::Dark;
             let dark = cfg.resolve();
             assert!(!dark.is_light);
-            assert_ne!(dark.surface_dim, dark.bg_solid, "{} card lifts off its background", preset.label());
+            assert_ne!(dark.surface_dim, dark.bg_solid, "{:?} card lifts off its background", preset);
             assert_ne!(dark.accent, dark.bg_solid);
             assert_ne!(dark.border, dark.bg_solid);
         }

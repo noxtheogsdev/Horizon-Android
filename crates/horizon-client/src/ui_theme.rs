@@ -930,10 +930,12 @@ impl Cache {
         // A picture at least 256px on a side is a backdrop and keeps its own
         // pixels (the atlas band is 2048x704); smaller images are icons and
         // gallery shots with a tight budget.
-        let (max_w, max_h) = if w >= 256 && h >= 256 {
+        let (max_w, max_h) = if key.starts_with("nex-") || (w >= 256 && h >= 256) {
             (2048u32, 704u32)
         } else if w > h * 4 / 3 {
             (96u32, 54u32)
+        } else if w >= 64 && h >= 64 {
+            (128u32, 128u32)
         } else {
             (48u32, 48u32)
         };
@@ -956,10 +958,19 @@ impl Cache {
             (w, h, rgba.to_vec())
         };
         // Apply a soft rounded-corner mask to project icons so they sit cleanly in cards.
-        let r = (tw.min(th) as f32 * 0.22).max(2.0);
+        // A 64x64 skin is not an icon: its pixels are read as a texture, so it is
+        // uploaded exactly as it is.
+        let r = if (tw == 64 && th == 64) || key.starts_with("nex-") {
+            0.0
+        } else {
+            (tw.min(th) as f32 * 0.22).max(2.0)
+        };
         let (wf, hf) = (tw as f32, th as f32);
         for y in 0..th {
             for x in 0..tw {
+                if r <= 0.0 {
+                    break;
+                }
                 let px = x as f32 + 0.5;
                 let py = y as f32 + 0.5;
                 let dx = if px < r {
@@ -988,6 +999,80 @@ impl Cache {
         self.images.insert(key.to_owned(), rect);
         Some(rect)
     }
+}
+
+/// A skin as 64x64 RGBA bytes for the atlas, or Steve when the account has none.
+fn skin_rgba(player_name: &str) -> Vec<u8> {
+    if let Some(pixels) = crate::skin_head::body(player_name) {
+        let mut out = Vec::with_capacity(64 * 64 * 4);
+        for p in pixels {
+            out.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8, (p >> 24) as u8]);
+        }
+        if out.len() == 64 * 64 * 4 {
+            return out;
+        }
+    }
+    steve_skin_rgba()
+}
+
+fn paint(px: &mut [[u8; 4]], x0: usize, y0: usize, w: usize, h: usize, c: [u8; 4]) {
+    for y in y0..y0 + h {
+        for x in x0..x0 + w {
+            px[y * 64 + x] = c;
+        }
+    }
+}
+
+/// Steve's colours painted into the 64x64 skin layout, for a device with no
+/// account signed in.
+fn steve_skin_rgba() -> Vec<u8> {
+    const HAIR: [u8; 4] = [0x3B, 0x2A, 0x1B, 0xFF];
+    const SKIN: [u8; 4] = [0xC6, 0x8E, 0x5E, 0xFF];
+    const SKIN_D: [u8; 4] = [0xA8, 0x75, 0x48, 0xFF];
+    const SHIRT: [u8; 4] = [0x00, 0xAF, 0xAF, 0xFF];
+    const SHIRT_D: [u8; 4] = [0x00, 0x8A, 0x8A, 0xFF];
+    const PANTS: [u8; 4] = [0x3B, 0x3B, 0x9E, 0xFF];
+    const PANTS_D: [u8; 4] = [0x2E, 0x2E, 0x80, 0xFF];
+    const SHOE: [u8; 4] = [0x4B, 0x4B, 0x4B, 0xFF];
+    const EYE_W: [u8; 4] = [0xF4, 0xF4, 0xF4, 0xFF];
+    const EYE_B: [u8; 4] = [0x4E, 0x6E, 0x9E, 0xFF];
+    const MOUTH: [u8; 4] = [0x6B, 0x4A, 0x32, 0xFF];
+    let mut px = vec![[0u8; 4]; 64 * 64];
+    // head: front, right, top
+    paint(&mut px, 8, 8, 8, 8, SKIN);
+    paint(&mut px, 8, 8, 8, 3, HAIR);
+    paint(&mut px, 9, 12, 2, 1, EYE_W);
+    paint(&mut px, 13, 12, 2, 1, EYE_W);
+    paint(&mut px, 10, 12, 1, 1, EYE_B);
+    paint(&mut px, 14, 12, 1, 1, EYE_B);
+    paint(&mut px, 11, 13, 2, 1, SKIN_D);
+    paint(&mut px, 10, 14, 4, 1, MOUTH);
+    paint(&mut px, 0, 8, 8, 8, SKIN_D);
+    paint(&mut px, 0, 8, 8, 3, HAIR);
+    paint(&mut px, 8, 0, 8, 8, SKIN);
+    // body: front, right
+    paint(&mut px, 20, 20, 8, 12, SHIRT);
+    paint(&mut px, 20, 31, 8, 1, SHIRT_D);
+    paint(&mut px, 16, 20, 4, 12, SHIRT_D);
+    // arms: front, right (sleeve at the shoulder)
+    paint(&mut px, 44, 20, 4, 12, SKIN);
+    paint(&mut px, 44, 20, 4, 4, SHIRT);
+    paint(&mut px, 40, 20, 4, 12, SKIN_D);
+    paint(&mut px, 40, 20, 4, 4, SHIRT_D);
+    paint(&mut px, 36, 52, 4, 12, SKIN);
+    paint(&mut px, 36, 52, 4, 4, SHIRT);
+    paint(&mut px, 32, 52, 4, 12, SKIN_D);
+    paint(&mut px, 32, 52, 4, 4, SHIRT_D);
+    // legs: front, right (shoes at the bottom)
+    paint(&mut px, 4, 20, 4, 12, PANTS);
+    paint(&mut px, 4, 30, 4, 2, SHOE);
+    paint(&mut px, 0, 20, 4, 12, PANTS_D);
+    paint(&mut px, 0, 30, 4, 2, SHOE);
+    paint(&mut px, 20, 52, 4, 12, PANTS);
+    paint(&mut px, 20, 62, 4, 2, SHOE);
+    paint(&mut px, 16, 52, 4, 12, PANTS_D);
+    paint(&mut px, 16, 62, 4, 2, SHOE);
+    px.into_iter().flatten().collect()
 }
 
 /// One frame of design-system drawing, in dp: the
@@ -1582,6 +1667,77 @@ impl<'a> Ui<'a> {
                     );
                 }
             }
+        }
+    }
+
+    /// Draw the account's skin as a small 3D model: every part is a box whose
+    /// front face is bright and whose right face is shaded, turned a little to
+    /// the side the way the reference launcher shows it.
+    pub fn avatar_body_3d(&mut self, x: f32, y: f32, w: f32, h: f32, player_name: &str) {
+        let yaw = 30f32.to_radians();
+        let (sin, cos) = yaw.sin_cos();
+        // The model is 16 wide and 32 tall; turning it widens it by the head's depth.
+        let span = 16.0 * cos + 8.0 * sin;
+        let unit = (w / span).min(h / 32.0);
+        if unit <= 0.4 {
+            return;
+        }
+        let ox = x + (w - span * unit) * 0.5;
+        let oy = y + (h - 32.0 * unit) * 0.5;
+
+        let name = player_name.trim();
+        let key = if name.is_empty() {
+            "nex-skin-steve".to_owned()
+        } else {
+            format!("nex-skin-{name}")
+        };
+        let rect = match self.cached_image(&key) {
+            Some(rect) => rect,
+            None => {
+                let bytes = skin_rgba(name);
+                match self.upload_image(&key, 64, 64, &bytes) {
+                    Some(rect) => rect,
+                    None => return,
+                }
+            }
+        };
+        let span_u = rect.u1 - rect.u0;
+        let span_v = rect.v1 - rect.v0;
+        // (model x0, x1, y0, y1, depth, front face on the skin, right face)
+        let parts: [(f32, f32, f32, f32, f32, (u32, u32, u32, u32), (u32, u32, u32, u32)); 6] = [
+            (0.0, 4.0, 8.0, 20.0, 4.0, (44, 20, 4, 12), (40, 20, 4, 12)),
+            (12.0, 16.0, 8.0, 20.0, 4.0, (36, 52, 4, 12), (32, 52, 4, 12)),
+            (4.0, 8.0, 20.0, 32.0, 4.0, (4, 20, 4, 12), (0, 20, 4, 12)),
+            (8.0, 12.0, 20.0, 32.0, 4.0, (20, 52, 4, 12), (16, 52, 4, 12)),
+            (4.0, 12.0, 8.0, 20.0, 4.0, (20, 20, 8, 12), (16, 20, 4, 12)),
+            (4.0, 12.0, 0.0, 8.0, 8.0, (8, 8, 8, 8), (0, 8, 8, 8)),
+        ];
+        const FRONT: u32 = 0xFFFF_FFFF;
+        const SIDE: u32 = 0xB4B4_B4FF;
+        for (x0, x1, y0, y1, depth, front, side) in parts {
+            let half = depth * 0.5;
+            let top = oy + y0 * unit;
+            let tall = (y1 - y0) * unit;
+            let patch = |ui: &mut Self, face: (u32, u32, u32, u32), x: f32, w: f32, tint: u32| {
+                let (su, sv, sw, sh) = face;
+                ui.image_patch(
+                    x,
+                    top,
+                    w,
+                    tall,
+                    rect.u0 + (su as f32 / 64.0) * span_u,
+                    rect.v0 + (sv as f32 / 64.0) * span_v,
+                    rect.u0 + ((su + sw) as f32 / 64.0) * span_u,
+                    rect.v0 + ((sv + sh) as f32 / 64.0) * span_v,
+                    tint,
+                );
+            };
+            let sx0 = ox + ((x1 - 8.0) * cos - half * sin) * unit;
+            let sx1 = ox + ((x1 - 8.0) * cos + half * sin) * unit;
+            patch(self, side, sx0, sx1 - sx0, SIDE);
+            let fx0 = ox + ((x0 - 8.0) * cos + half * sin) * unit;
+            let fx1 = ox + ((x1 - 8.0) * cos + half * sin) * unit;
+            patch(self, front, fx0, fx1 - fx0, FRONT);
         }
     }
 
@@ -2248,6 +2404,71 @@ impl<'a> Ui<'a> {
         );
         self.emit_clipped_uv(x0, y0, x1, y1, rect.u0, rect.v0, rect.u1, rect.v1, u32::MAX);
         true
+    }
+
+    /// Draw an atlas image at an exact pixel rect. The dp rounding every other
+    /// call goes through is skipped, so a picture can be drawn at a whole-number
+    /// multiple of its own pixels and never be resampled.
+    pub fn image_px(
+        &mut self,
+        key: &str,
+        w: u32,
+        h: u32,
+        rgba: &[u8],
+        px_x: f32,
+        px_y: f32,
+        px_w: f32,
+        px_h: f32,
+    ) -> bool {
+        let atlas = self.atlas;
+        let Some(rect) = with_cache(atlas, |c| c.image(atlas, key, w, h, rgba)) else {
+            return false;
+        };
+        self.emit_clipped_uv(
+            px_x,
+            px_y,
+            px_x + px_w,
+            px_y + px_h,
+            rect.u0,
+            rect.v0,
+            rect.u1,
+            rect.v1,
+            u32::MAX,
+        );
+        true
+    }
+
+    /// Put an image in the atlas and hand back its rect without drawing it.
+    pub fn upload_image(&mut self, key: &str, w: u32, h: u32, rgba: &[u8]) -> Option<Rect> {
+        let atlas = self.atlas;
+        with_cache(atlas, |c| c.image(atlas, key, w, h, rgba))
+    }
+
+    /// The rect of an image already in the atlas, if it is there.
+    pub fn cached_image(&mut self, key: &str) -> Option<Rect> {
+        let atlas = self.atlas;
+        with_cache(atlas, |c| c.images.get(key).copied())
+    }
+
+    /// Draw a patch of the atlas (a `u0..u1` by `v0..v1` slice) into a rect,
+    /// multiplied by `tint`.
+    pub fn image_patch(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        u0: f32,
+        v0: f32,
+        u1: f32,
+        v1: f32,
+        tint: u32,
+    ) {
+        if w <= 0.0 || h <= 0.0 || u1 <= u0 || v1 <= v0 {
+            return;
+        }
+        let (x0, y0, x1, y1) = (self.px_x(x), self.px_y(y), self.px_x(x + w), self.px_y(y + h));
+        self.emit_clipped_uv(x0, y0, x1, y1, u0, v0, u1, v1, tint);
     }
 
     /// Draw a single line of text elided to fit within `max_w` dp, inside a `(size * 1.45).round()`

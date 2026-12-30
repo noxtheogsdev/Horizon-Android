@@ -663,18 +663,21 @@ fn draw_setting_card(
             my3_muted(),
             &fitted_sub,
         );
-        let chip_w = (ui.measure(Face::SemiBold, 11.2, badge) + 22.0).clamp(68.0, 134.0);
-        let chip_x = x + w - chip_w - 14.0;
-        let chip_y = y + (h - 26.0) * 0.5 + 1.0;
-        ui.rounded(chip_x, chip_y, chip_w, 26.0, 6.0, my3_accent_soft());
-        ui.stroke_rounded(chip_x, chip_y, chip_w, 26.0, 6.0, 2.0, my3_accent());
-        ui.centered_fit(
-            Face::SemiBold,
-            11.0,
-            [chip_x + 4.0, chip_y, chip_w - 8.0, 26.0],
-            my3_accent(),
-            badge,
-        );
+        // No badge, no chip: an empty pill is just a hole in the card.
+        if !badge.is_empty() {
+            let chip_w = (ui.measure(Face::SemiBold, 11.2, badge) + 22.0).clamp(68.0, 134.0);
+            let chip_x = x + w - chip_w - 14.0;
+            let chip_y = y + (h - 26.0) * 0.5 + 1.0;
+            ui.rounded(chip_x, chip_y, chip_w, 26.0, 6.0, my3_accent_soft());
+            ui.stroke_rounded(chip_x, chip_y, chip_w, 26.0, 2.0, my3_accent());
+            ui.centered_fit(
+                Face::SemiBold,
+                11.0,
+                [chip_x + 4.0, chip_y, chip_w - 8.0, 26.0],
+                my3_accent(),
+                badge,
+            );
+        }
         return;
     }
 
@@ -4863,7 +4866,7 @@ impl Launcher {
                 (
                     Icon::Gear,
                     "Launcher Settings",
-                    "Theme customization, profiles, DPI scale & preferences",
+                    "Profiles, DPI scale, motion and storage preferences",
                     Action::SettingsCat(SettingsCategory::Launcher),
                 ),
                 (
@@ -5240,16 +5243,17 @@ impl Launcher {
             }
             SettingsCategory::Launcher => {
                 let c = &self.catalog.config;
-                let count = 12;
+                let count = 11;
                 let extra_ime = if ime_top_dp.is_some() { 180.0 } else { 0.0 };
                 let max_scroll =
                     (count as f32 * step_y + extra_ime - (list_bottom - list_top)).max(0.0);
                 if self.catalog.editing == Some("server")
                     && let Some(ime_y) = ime_top_dp
                 {
-                    let server_y = list_top + 10.0 * step_y - self.catalog.scroll;
+                    // The quick-join field is row 9 of 11 now that the Theme row is gone.
+                    let server_y = list_top + 9.0 * step_y - self.catalog.scroll;
                     if server_y + card_h > ime_y - 12.0 {
-                        self.catalog.scroll = (list_top + 10.0 * step_y + card_h - (ime_y - 16.0))
+                        self.catalog.scroll = (list_top + 9.0 * step_y + card_h - (ime_y - 16.0))
                             .clamp(0.0, max_scroll);
                     }
                 }
@@ -9081,11 +9085,24 @@ impl Launcher {
             use horizon_client::ui_theme::{ThemePreset, parse_hex_color};
             const DOTS: [u32; 6] = [0xFF8A3D, 0x14161B, 0x7C3AED, 0xE5484D, 0xF2F4F8, 0x3B82F6];
             let theme_cfg = &self.catalog.config.theme;
-            let current = if theme_cfg.preset == ThemePreset::Custom {
+            let stored = if theme_cfg.preset == ThemePreset::Custom {
                 parse_hex_color(&theme_cfg.custom_accent_hex)
             } else {
                 Some(theme_cfg.preset.palette_rgb().2)
             };
+            // Whatever accent an old config holds, the closest dot is the selected
+            // one, so the row always shows a choice instead of none.
+            let current = stored.map(|c| {
+                let channel = |v: u32, s: u32| ((v >> s) & 0xFF) as i32;
+                DOTS.into_iter()
+                    .min_by_key(|d| {
+                        let dr = channel(c, 16) - channel(*d, 16);
+                        let dg = channel(c, 8) - channel(*d, 8);
+                        let db = channel(c, 0) - channel(*d, 0);
+                        dr * dr + dg * dg + db * db
+                    })
+                    .unwrap_or(DOTS[0])
+            });
             let dot = 16.0;
             let gap = 12.0;
             let edge = x + pad + rw - 14.0;

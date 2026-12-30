@@ -4964,11 +4964,7 @@ impl Launcher {
 
         // Sub-category Header Bar with hierarchical Back button
         let header_y = 60.0 + slide_y;
-        let back_cat = if cat == SettingsCategory::Theme {
-            SettingsCategory::Launcher
-        } else {
-            SettingsCategory::Overview
-        };
+        let back_cat = SettingsCategory::Overview;
         button(
             ui,
             &mut self.targets,
@@ -5376,7 +5372,6 @@ impl Launcher {
             }
             // The old Theme Customization screen is gone: the start screen's
             // colour dots are the only theme control now.
-            SettingsCategory::Theme => {}
             SettingsCategory::Controls => {
                 let studio_offset = 196.0;
                 let count = 26;
@@ -7547,7 +7542,7 @@ impl Launcher {
                 horizon_client::ui_theme::set_active_theme(self.catalog.config.theme.resolve());
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
-                self.catalog.status = format!("Applied '{}' theme.", preset.label());
+                self.catalog.status = "Theme applied.".into();
             }
             Some(Action::SetThemeAppearance(appearance)) => {
                 self.catalog.config.theme.appearance = appearance;
@@ -7664,7 +7659,7 @@ impl Launcher {
                 horizon_client::ui_theme::set_active_theme(self.catalog.config.theme.resolve());
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
-                self.catalog.status = "Theme reset to Nex default (Feather Mint).".into();
+                self.catalog.status = "Theme reset to the Nex default.".into();
             }
             Some(Action::SkipIntro) => {
                 self.anim.intro_done = true;

@@ -536,12 +536,7 @@ impl Launcher {
         } else if self.catalog.page == Page::Settings
             && self.catalog.settings_category != crate::catalog::SettingsCategory::Overview
         {
-            self.catalog.settings_category =
-                if self.catalog.settings_category == crate::catalog::SettingsCategory::Theme {
-                    crate::catalog::SettingsCategory::Launcher
-                } else {
-                    crate::catalog::SettingsCategory::Overview
-                };
+            self.catalog.settings_category = crate::catalog::SettingsCategory::Overview;
             self.catalog.scroll = 0.0;
             self.anim.trigger_page_transition();
         } else if self.catalog.page == Page::Settings {

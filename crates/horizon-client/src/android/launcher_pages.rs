@@ -1905,7 +1905,7 @@ impl Launcher {
                     content_x + 64.0,
                     y + 50.0,
                     my3_accent(),
-                    "Horizon Built-in • Tap for details & versions",
+                    "Nex Built-in • Tap for details & versions",
                 );
                 if let Some(c) = ui.clip_rect(card_rect) {
                     self.targets.push((c, Action::OpenBundledProject(id)));
@@ -5348,7 +5348,7 @@ impl Launcher {
                             theme_cfg.background_mode == BackgroundMode::Gradient,
                         ),
                         (
-                            "Horizon BG",
+                            "Nex BG",
                             BackgroundMode::Horizon,
                             theme_cfg.background_mode == BackgroundMode::Horizon,
                         ),
@@ -6683,7 +6683,7 @@ impl Launcher {
                         slug: (*id).to_owned(),
                         title: (*title).to_owned(),
                         summary: (*desc).to_owned(),
-                        author: "Horizon Built-in".into(),
+                        author: "Nex Built-in".into(),
                         downloads: 0,
                         icon: None,
                         page: String::new(),
@@ -7099,7 +7099,7 @@ impl Launcher {
                 match crate::documents::begin_control_import(game_home) {
                     Ok(()) => {
                         self.catalog.status =
-                            "Pick a control .json file — Horizon will auto-detect MCPE or GoyControl and save it in the right folder."
+                            "Pick a control .json file — Nex will auto-detect MCPE or GoyControl and save it in the right folder."
                                 .into();
                     }
                     Err(err) => {
@@ -7890,7 +7890,7 @@ impl Launcher {
                 horizon_client::ui_theme::set_active_theme(self.catalog.config.theme.resolve());
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
-                self.catalog.status = "Theme reset to Horizon default (Feather Mint).".into();
+                self.catalog.status = "Theme reset to Nex default (Feather Mint).".into();
             }
             Some(Action::SkipIntro) => {
                 self.anim.intro_done = true;
@@ -8683,7 +8683,7 @@ impl Launcher {
         let label = if launching {
             "Launching..."
         } else if installed {
-            "Launch Horizon"
+            "Launch Nex"
         } else if self.error.is_some() {
             "Retry download"
         } else {
@@ -9096,7 +9096,7 @@ impl Launcher {
 
         let (name, installed) = match packs.first() {
             Some((title, enabled)) => (title.clone(), *enabled),
-            None => ("Horizon Shaders".to_owned(), false),
+            None => ("Nex Shaders".to_owned(), false),
         };
         let title_size = if banner_h > 110.0 { 20.0 } else { 15.0 };
         let title = ui.fit_text(Face::SemiBold, title_size, &name, w - 32.0);
@@ -9192,7 +9192,7 @@ impl Launcher {
             my3_text(),
             &format!("{ready} mods ready"),
         );
-        let copy = "Zoom, minimap, recipes and more, built for Horizon. Turn one on and it loads on the next launch.";
+        let copy = "Zoom, minimap, recipes and more, built for Nex. Turn one on and it loads on the next launch.";
         let lines = wrap_text_lines(ui, Face::Regular, 11.5, copy, w - 28.0);
         let room = ((h - 66.0) / 16.0).floor().max(0.0) as usize;
         for (index, line) in lines.iter().take(room.max(1)).enumerate() {

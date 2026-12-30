@@ -852,9 +852,9 @@ pub fn classify_entry_kind(path: &Path, is_dir: bool) -> String {
         .map(|s| s.to_ascii_lowercase())
         .as_deref()
     {
-        Some("hmod") => "Horizon Mod (.hmod)".into(),
+        Some("hmod") => "Nex Mod (.hmod)".into(),
         Some("jar") => "Java Mod (.jar)".into(),
-        Some("hshader") => "Horizon Shader (.hshader)".into(),
+        Some("hshader") => "Nex Shader (.hshader)".into(),
         Some("zip") => "Archive / Pack (.zip)".into(),
         Some("png") => "PNG Image (.png)".into(),
         Some("json") => "JSON Config (.json)".into(),

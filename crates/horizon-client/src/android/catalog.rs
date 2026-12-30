@@ -105,6 +105,12 @@ pub struct Config {
     pub max_fps_unlocked_v3: bool,
     #[serde(default)]
     pub theme: horizon_client::ui_theme::LauncherThemeConfig,
+    /// Draw the start screen's backdrop darker than the theme's own background.
+    #[serde(default = "default_true")]
+    pub dark_background: bool,
+    /// Let the account card's character stand over the card's top edge.
+    #[serde(default = "default_true")]
+    pub character_on_top: bool,
 }
 
 fn default_true() -> bool {
@@ -146,6 +152,8 @@ impl Default for Config {
             max_fps_unlocked_v2: true,
             max_fps_unlocked_v3: true,
             theme: horizon_client::ui_theme::LauncherThemeConfig::default(),
+            dark_background: true,
+            character_on_top: true,
         }
     }
 }
@@ -411,6 +419,14 @@ pub enum Page {
     Installed,
     Settings,
     Skins,
+    /// The account screen the start screen's account card opens.
+    Account,
+    /// The friends list.
+    Friends,
+    /// One launcher news card, opened full page.
+    News,
+    /// The compact settings screen the quick menu opens.
+    NexSettings,
 }
 impl Page {
     pub const ALL: [Self; 7] = [
@@ -432,6 +448,10 @@ impl Page {
             Page::Installed => "Installed",
             Page::Settings => "Settings",
             Page::Skins => "Skins",
+            Page::Account => "Account",
+            Page::Friends => "Friends",
+            Page::News => "News",
+            Page::NexSettings => "Settings",
         }
     }
     pub fn is_catalog(self) -> bool {

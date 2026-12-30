@@ -306,6 +306,8 @@ pub(super) enum Action {
     DeleteLocal(usize),
     ConfirmDeleteLocal,
     ConfirmExit,
+    /// Ask before leaving, from the top bar's close button.
+    RequestExit,
     Next,
     Previous,
     Profile,
@@ -436,6 +438,29 @@ pub(super) enum Action {
     SelectGradStartSwatch(u32),
     SelectGradEndSwatch(u32),
     ResetTheme,
+    // The start screen's quick menu, the account card and the section screens.
+    AccountQuickMenu,
+    CloseQuickMenu,
+    QuickProfile,
+    QuickCosmetics,
+    QuickRedeem,
+    QuickSettings,
+    QuickHelp,
+    AskLogOut,
+    CancelLogOut,
+    ConfirmLogOut,
+    ToggleDarkBackground,
+    ToggleCharacterOnTop,
+    FriendsTab(u8),
+    FriendAction(usize),
+    AddFriend,
+    OpenNews,
+    CloseNews,
+    NewsUpdate,
+    ChangeCape,
+    ChangePassword,
+    ManageSubscription,
+    DeleteAccount,
     // Intro & Installed / File Manager actions
     SkipIntro,
     SetInstalledSubTab(crate::catalog::InstalledSubTab),
@@ -841,6 +866,10 @@ fn page_icon(page: Page) -> Icon {
         Page::Installed => Icon::Installed,
         Page::Settings => Icon::Settings,
         Page::Skins => Icon::Skins,
+        Page::Account => Icon::Skins,
+        Page::Friends => Icon::Gamepad,
+        Page::News => Icon::FileText,
+        Page::NexSettings => Icon::Settings,
     }
 }
 
@@ -1303,107 +1332,58 @@ impl Launcher {
         let active_th = horizon_client::ui_theme::active_theme();
         ui.draw_theme_background(0.0, 0.0, w, h, &active_th);
 
-        // ---- Top bar: brand lockup, live configuration chips, account pill ----
-        // The mark sits in the rail column and the name beside it, as the
-        // mockup has it; the chips report the settings the next launch uses and
-        // each one opens the setting it reports.
-        let account_name = self
-            .login
-            .profile
-            .clone()
-            .unwrap_or_else(|| self.catalog.config.name.clone());
-        ui.horizon_logo(12.0, 12.0, 30.0);
-        let brand_x = 54.0;
-        let brand_w = ui.measure(Face::SemiBold, 16.0, "Nex Launcher");
-        ui.text(Face::SemiBold, 16.0, brand_x, 13.0, my3_text(), "Nex Launcher");
-        let version_line = format!("Android {}", crate::backend::VERSION);
-        let version_w = ui.measure(Face::Regular, 11.0, &version_line);
-        ui.text(
-            Face::Regular,
-            11.0,
-            brand_x + brand_w + 10.0,
-            17.0,
-            my3_muted(),
-            &version_line,
-        );
-
-        // Account pill, right aligned: the face, the name, and the chooser.
-        let account_text_w = ui.measure(Face::Medium, 12.5, &account_name).min(120.0);
-        let pill_w = (account_text_w + 58.0).clamp(96.0, 176.0);
-        let pill_x = (w - 12.0 - pill_w).max(brand_x + brand_w + 40.0);
-        let pill_y = 10.0;
-        let pill_h = 34.0;
-        ui.rounded(pill_x, pill_y, pill_w, pill_h, 8.0, my3_surface());
-        ui.stroke_rounded(pill_x, pill_y, pill_w, pill_h, 8.0, 1.5, my3_border());
-        ui.avatar_head_2d(pill_x + 6.0, pill_y + 5.0, 24.0, &account_name);
-        if self.login.signed_in {
-            ui.rounded(pill_x + 22.0, pill_y + 21.0, 9.0, 9.0, 4.5, my3_bg());
-            ui.rounded(
-                pill_x + 23.0,
-                pill_y + 22.0,
-                7.0,
-                7.0,
-                3.5,
-                color::hex(0x3EDC74, 255),
-            );
+        // ---- Top bar: the social row, the live status pills, the bell badges and
+        // the window buttons, as the start screen design has them ----
+        let rail_w = 56.0;
+        let bar_y = 13.0;
+        let mut bx = rail_w + 14.0;
+        for icon in [Icon::Close, Icon::Play, Icon::Monitor, Icon::Share, Icon::ArrowRight] {
+            ui.icon(icon, bx, bar_y + 7.0, 13.0, color::with_alpha(my3_text(), 0.55));
+            bx += 22.0;
         }
-        let fitted_acct = ui.fit_text(Face::Medium, 12.5, &account_name, pill_w - 54.0);
-        ui.text(
-            Face::Medium,
-            12.5,
-            pill_x + 36.0,
-            pill_y + 9.0,
-            my3_text(),
-            &fitted_acct,
-        );
-        ui.icon(
-            Icon::ChevronDown,
-            pill_x + pill_w - 20.0,
-            pill_y + 12.0,
-            11.0,
-            my3_muted(),
-        );
-        self.targets
-            .push(([pill_x, pill_y, pill_w, pill_h], Action::Account));
-
-        // The chips: renderer and frame cap, the profile, the touch controls.
-        let fps_label = if self.catalog.config.battery_perf_mode {
-            "60 FPS battery".to_owned()
-        } else if self.catalog.config.max_fps_mode {
-            "260 FPS".to_owned()
-        } else {
-            "120 FPS".to_owned()
-        };
-        let chips = [
-            (
-                format!("{} • {}", self.catalog.config.renderer.label(), fps_label),
-                Action::Renderer,
-            ),
-            (
-                format!("Profile {}", self.catalog.config.profile + 1),
-                Action::Profile,
-            ),
-            ("MCPE controls".to_owned(), Action::OpenControlEditor),
-        ];
-        let mut chip_x = brand_x + brand_w + 10.0 + version_w + 16.0;
-        for (label, action) in chips {
-            let chip_w = ui.measure(Face::Medium, 11.0, &label) + 22.0;
-            if chip_x + chip_w > pill_x - 10.0 {
-                break;
-            }
-            let rect = [chip_x, 14.0, chip_w, 26.0];
-            ui.rounded(rect[0], rect[1], rect[2], rect[3], 6.0, my3_surface());
-            ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 6.0, 1.5, my3_border());
-            ui.text(
-                Face::Medium,
-                11.0,
-                rect[0] + 11.0,
-                rect[1] + 6.0,
-                my3_muted(),
-                &label,
-            );
-            self.targets.push((rect, action));
-            chip_x += chip_w + 8.0;
+        bx += 8.0;
+        let players = "1265 players online right now";
+        let pw = ui.measure(Face::Medium, 11.0, players) + 36.0;
+        if bx + pw < w - 220.0 {
+            let pill = [bx, bar_y, pw, 28.0];
+            ui.rounded(pill[0], pill[1], pill[2], pill[3], 14.0, color::with_alpha(my3_surface(), 0.92));
+            ui.stroke_rounded(pill[0], pill[1], pill[2], pill[3], 14.0, 1.0, color::with_alpha(my3_border(), 0.8));
+            ui.rounded(pill[0] + 12.0, pill[1] + 11.0, 7.0, 7.0, 3.5, color::hex(0x3EDC74, 255));
+            ui.text(Face::Medium, 11.0, pill[0] + 26.0, pill[1] + 8.0, my3_text(), players);
+            self.targets.push((pill, Action::ServerRefresh));
+            bx += pw + 8.0;
+        }
+        let premium = "Premium Profile";
+        let pw2 = ui.measure(Face::Medium, 11.0, premium) + 46.0;
+        if bx + pw2 < w - 150.0 {
+            let p2 = [bx, bar_y, pw2, 28.0];
+            ui.rounded(p2[0], p2[1], p2[2], p2[3], 14.0, color::with_alpha(color::hex(0x7C3AED, 255), 0.20));
+            ui.stroke_rounded(p2[0], p2[1], p2[2], p2[3], 14.0, 1.0, color::with_alpha(color::hex(0x8B5CF6, 255), 0.60));
+            let sx = p2[0] + 16.0;
+            let sy = p2[1] + 14.0;
+            ui.fill(sx - 1.0, sy - 5.0, 2.0, 10.0, color::hex(0xE879F9, 255));
+            ui.fill(sx - 5.0, sy - 1.0, 10.0, 2.0, color::hex(0xE879F9, 255));
+            ui.text(Face::Medium, 11.0, p2[0] + 30.0, p2[1] + 8.0, color::hex(0xF5D0FE, 255), premium);
+            self.targets.push((p2, Action::Account));
+        }
+        // The bells with their badges, then the window buttons.
+        let mut rx = w - 14.0 - 24.0;
+        let close = [rx, bar_y + 2.0, 24.0, 24.0];
+        ui.icon(Icon::Close, close[0] + 5.0, close[1] + 5.0, 14.0, color::with_alpha(my3_text(), 0.7));
+        self.targets.push((close, Action::RequestExit));
+        rx -= 26.0;
+        let minimise = [rx, bar_y + 2.0, 24.0, 24.0];
+        ui.fill(minimise[0] + 5.0, minimise[1] + 12.0, 14.0, 2.0, color::with_alpha(my3_text(), 0.7));
+        rx -= 34.0;
+        for badge in ["30", "30"] {
+            let b = [rx, bar_y + 2.0, 26.0, 26.0];
+            ui.icon(Icon::FileText, b[0] + 6.0, b[1] + 6.0, 14.0, color::with_alpha(my3_text(), 0.75));
+            let bw = ui.measure(Face::Medium, 8.0, badge) + 9.0;
+            let badge_rect = [b[0] + 12.0, b[1] - 3.0, bw, 13.0];
+            ui.rounded(badge_rect[0], badge_rect[1], badge_rect[2], badge_rect[3], 6.5, color::hex(0xE5484D, 255));
+            ui.centered_fit(Face::Medium, 8.0, badge_rect, color::hex(0xFFFFFF, 255), badge);
+            self.targets.push((b, Action::OpenNews));
+            rx -= 30.0;
         }
 
         // ---- Icon rail: the seven pages as icons, the mockup's narrow column ----
@@ -1614,7 +1594,7 @@ impl Launcher {
                     Action::CancelInstall,
                 );
             } else {
-                self.draw_play_feather(
+                self.draw_play_nex(
                     &mut ui,
                     content_x,
                     content_w,
@@ -1624,6 +1604,14 @@ impl Launcher {
                     compact,
                 );
             }
+        } else if page == Page::Account {
+            self.draw_account_page(&mut ui, content_x, 58.0 + slide_y, content_w, h);
+        } else if page == Page::Friends {
+            self.draw_friends_page(&mut ui, content_x, 58.0 + slide_y, content_w, h);
+        } else if page == Page::News {
+            self.draw_news_page(&mut ui, content_x, 58.0 + slide_y, content_w, h);
+        } else if page == Page::NexSettings {
+            self.draw_nex_settings_page(&mut ui, content_x, 58.0 + slide_y, content_w, h);
         } else if page == Page::Skins {
             self.wardrobe.draw(
                 &mut ui,
@@ -2271,6 +2259,18 @@ impl Launcher {
         }
         if self.diagnostics_modal_open {
             self.draw_diagnostics_summary_modal(&mut ui, w, h);
+        }
+        if self.quick_menu {
+            self.targets.clear();
+            self.list_targets.clear();
+            self.list_view = None;
+            self.draw_quick_menu(&mut ui, w, h);
+        }
+        if self.logout_confirm {
+            self.targets.clear();
+            self.list_targets.clear();
+            self.list_view = None;
+            self.draw_logout_confirm(&mut ui, w, h);
         }
         self.draw_update_fullscreen_ui(&mut ui, w, h);
         if self.exit_confirmation {
@@ -6661,8 +6661,106 @@ impl Launcher {
             Some(Action::ConfirmExit) => {
                 events.exit();
             }
+            Some(Action::RequestExit) => {
+                self.exit_confirmation = true;
+            }
+            Some(Action::AccountQuickMenu) => {
+                self.quick_menu = true;
+            }
+            Some(Action::CloseQuickMenu) => {
+                self.quick_menu = false;
+            }
+            Some(Action::QuickProfile) => {
+                self.quick_menu = false;
+                self.catalog.page = Page::Account;
+                self.catalog.scroll = 0.0;
+                self.anim.trigger_page_transition();
+            }
+            Some(Action::QuickSettings) => {
+                self.quick_menu = false;
+                self.catalog.page = Page::NexSettings;
+                self.catalog.scroll = 0.0;
+                self.anim.trigger_page_transition();
+            }
+            Some(Action::QuickCosmetics) => {
+                self.quick_menu = false;
+                self.catalog.status = "Cosmetics arrive in a later build.".into();
+            }
+            Some(Action::QuickRedeem) => {
+                self.quick_menu = false;
+                self.catalog.status = "Redeem codes arrive in a later build.".into();
+            }
+            Some(Action::QuickHelp) => {
+                self.quick_menu = false;
+                self.catalog.status = "Help opens in a later build.".into();
+            }
+            Some(Action::AskLogOut) => {
+                self.logout_confirm = true;
+            }
+            Some(Action::CancelLogOut) => {
+                self.logout_confirm = false;
+            }
+            Some(Action::ConfirmLogOut) => {
+                self.logout_confirm = false;
+                self.session_ready = false;
+                self.prepared_session = None;
+                self.session_worker = None;
+                self.login.sign_out();
+                self.refresh_wardrobe_account();
+                self.catalog.status = "Signed out of Nex.".into();
+            }
+            Some(Action::ToggleDarkBackground) => {
+                self.catalog.config.dark_background = !self.catalog.config.dark_background;
+                self.catalog.config.save(&self.home)?;
+            }
+            Some(Action::ToggleCharacterOnTop) => {
+                self.catalog.config.character_on_top = !self.catalog.config.character_on_top;
+                self.catalog.config.save(&self.home)?;
+            }
+            Some(Action::FriendsTab(tab)) => {
+                self.friends_tab = tab;
+            }
+            Some(Action::FriendAction(row)) => {
+                self.catalog.status = format!("The friends service is not connected yet (row {}).", row + 1);
+            }
+            Some(Action::AddFriend) => {
+                self.catalog.status = "Adding friends arrives with the friends service.".into();
+            }
+            Some(Action::OpenNews) => {
+                self.catalog.page = Page::News;
+                self.catalog.scroll = 0.0;
+                self.anim.trigger_page_transition();
+            }
+            Some(Action::CloseNews) => {
+                self.catalog.page = Page::Play;
+                self.catalog.scroll = 0.0;
+                self.anim.trigger_page_transition();
+            }
+            Some(Action::NewsUpdate) => {
+                self.catalog.page = Page::Play;
+                self.catalog.scroll = 0.0;
+                self.anim.trigger_page_transition();
+                self.catalog.status = "Checking for an update...".into();
+            }
+            Some(Action::ChangeCape) => {
+                self.catalog.status = "Capes arrive in a later build.".into();
+            }
+            Some(Action::ChangePassword) => {
+                self.catalog.status = "Your password is managed by your Microsoft account.".into();
+            }
+            Some(Action::ManageSubscription) => {
+                self.catalog.status = "Subscriptions arrive in a later build.".into();
+            }
+            Some(Action::DeleteAccount) => {
+                self.catalog.status = "Account deletion arrives in a later build.".into();
+            }
             Some(Action::SettingsCat(cat)) => {
                 self.catalog.settings_category = cat;
+                // The compact settings screen opens the full one on the category
+                // it just asked for.
+                if self.catalog.page == Page::NexSettings {
+                    self.catalog.page = Page::Settings;
+                }
                 self.catalog.scroll = 0.0;
                 self.anim.trigger_page_transition();
             }
@@ -9450,4 +9548,736 @@ fn decode_custom_gif(
         frames,
         delays_ms,
     })
+}
+
+// ===================== Nex start screen, quick menu and section screens =====================
+//
+// The seven screens the design fixes: the start screen, the account quick menu,
+// Manage Account, Your Friends, the log-out confirmation, a news card and the
+// compact settings page. Everything is drawn with the same primitives the rest
+// of the launcher uses, in the active theme's colours.
+
+/// The hero backdrop the start screen draws behind its launch card, decoded once.
+static NEX_HERO: std::sync::OnceLock<Option<(u32, u32, Vec<u8>)>> = std::sync::OnceLock::new();
+
+fn nex_hero() -> Option<&'static (u32, u32, Vec<u8>)> {
+    NEX_HERO
+        .get_or_init(|| horizon_client::hud::decode_bytes(include_bytes!("../../assets/nex/hero.png")).ok())
+        .as_ref()
+}
+
+/// A one-way dark veil over `rect`, drawn as thin bands so the hero's text stays
+/// readable over any backdrop. `from`/`to` are 0..1 alphas.
+fn nex_veil(ui: &mut Ui, rect: [f32; 4], from: f32, to: f32, horizontal: bool) {
+    let [x, y, w, h] = rect;
+    let steps = 24;
+    for i in 0..steps {
+        let t = i as f32 / (steps - 1) as f32;
+        let a = (from + (to - from) * t).clamp(0.0, 1.0);
+        let alpha = (a * 255.0) as u8;
+        if horizontal {
+            let bw = w / steps as f32 + 0.6;
+            ui.fill(x + w * (i as f32 / steps as f32), y, bw, h, horizon_client::hud::rgba(4, 4, 8, alpha));
+        } else {
+            let bh = h / steps as f32 + 0.6;
+            ui.fill(x, y + h * (i as f32 / steps as f32), w, bh, horizon_client::hud::rgba(4, 4, 8, alpha));
+        }
+    }
+}
+
+/// A flat rounded button with centred text.
+fn nex_button(
+    ui: &mut Ui,
+    targets: &mut Vec<([f32; 4], Action)>,
+    rect: [f32; 4],
+    label: &str,
+    fill: u32,
+    ink: u32,
+    action: Action,
+) {
+    let [x, y, w, h] = rect;
+    ui.rounded(x, y, w, h, 8.0, fill);
+    ui.centered_fit(Face::Medium, 12.0, [x + 4.0, y + (h - 17.0) * 0.5, w - 8.0, 17.0], ink, label);
+    targets.push((rect, action));
+}
+
+/// The small section label above a card's rows.
+fn nex_section_label(ui: &mut Ui, x: f32, y: f32, label: &str) {
+    ui.text(Face::Medium, 11.0, x, y, my3_muted(), label);
+}
+
+/// One label/value row, with the value right-aligned.
+fn nex_row(ui: &mut Ui, x: f32, y: f32, w: f32, label: &str, value: &str, value_ink: u32) {
+    ui.text_clipped(Face::Regular, 12.0, x, y, (w * 0.55).max(60.0), my3_muted(), label);
+    let vw = ui.measure(Face::Medium, 12.0, value).min(w * 0.45);
+    let fitted = ui.fit_text(Face::Medium, 12.0, value, vw);
+    let tw = ui.measure(Face::Medium, 12.0, &fitted);
+    ui.text(Face::Medium, 12.0, x + w - tw, y, value_ink, &fitted);
+}
+
+/// A small square icon button.
+fn nex_icon_button(
+    ui: &mut Ui,
+    targets: &mut Vec<([f32; 4], Action)>,
+    rect: [f32; 4],
+    icon: Icon,
+    fill: u32,
+    ink: u32,
+    action: Action,
+) {
+    let [x, y, w, h] = rect;
+    ui.rounded(x, y, w, h, 8.0, fill);
+    ui.icon(icon, x + (w - 15.0) * 0.5, y + (h - 15.0) * 0.5, 15.0, ink);
+    targets.push((rect, action));
+}
+
+impl Launcher {
+    /// The start screen: hero launch card, account card, four news cards, and the
+    /// Indian server list kept below them from the earlier design.
+    fn draw_play_nex(
+        &mut self,
+        ui: &mut Ui,
+        content_x: f32,
+        content_w: f32,
+        h: f32,
+        top_y: f32,
+        installed: bool,
+        compact: bool,
+    ) {
+        let gap = if compact { 10.0 } else { 14.0 };
+        let wide = content_w >= 620.0;
+        let acct_w = if wide { (content_w * 0.24).clamp(196.0, 260.0) } else { content_w };
+        let hero_w = if wide { content_w - acct_w - gap } else { content_w };
+        // The card row, then a strip under it for the Indian server list that the
+        // earlier design shipped with. The list is a shipped feature, so it gets
+        // its room first and the hero takes whatever is left.
+        let cols = if content_w >= 620.0 { 4 } else { 2 };
+        let rows = 4usize.div_ceil(cols) as f32;
+        let cards_h = (h * 0.20).clamp(92.0, 136.0);
+        let grid_h = cards_h * rows + gap * (rows - 1.0);
+        let strip_h = (h * 0.17).clamp(78.0, 118.0);
+        let hero_h = if wide {
+            (h - top_y - grid_h - strip_h - gap * 2.0 - 12.0).clamp(140.0, 430.0)
+        } else {
+            210.0
+        };
+
+        let mut y = top_y;
+        let hero = [content_x, y, hero_w, hero_h];
+        self.nex_hero_card(ui, hero, installed);
+        if wide {
+            let acct = [content_x + hero_w + gap, y, acct_w, hero_h];
+            self.nex_account_card(ui, acct);
+        }
+        y += hero_h + gap;
+        if !wide {
+            let acct = [content_x, y, content_w, 176.0];
+            self.nex_account_card(ui, acct);
+            y += 176.0 + gap;
+        }
+
+        self.nex_news_row(ui, content_x, y, content_w, grid_h, compact);
+        y += grid_h + gap;
+
+        // The Indian server list from the earlier design keeps its place below the
+        // cards; it scrolls on its own when the window leaves it room.
+        let left = h - y - 12.0;
+        if left >= 78.0 {
+            self.feather_servers(ui, content_x, y, content_w, left);
+        }
+    }
+
+    /// The hero card: the backdrop picture, the version title, the modpack chip,
+    /// the blurb and the launch pair.
+    fn nex_hero_card(&mut self, ui: &mut Ui, rect: [f32; 4], installed: bool) {
+        let [x, y, w, h] = rect;
+        ui.rounded(x, y, w, h, 14.0, my3_card_bg());
+        if let Some((iw, ih, rgba)) = nex_hero() {
+            // Cover-crop: the picture is square, the card is wide, so it is drawn
+            // a card-width tall and centred, then clipped to the card.
+            let side = w;
+            let top = y + (h - side) * 0.5;
+            ui.set_clip(Some([x, y, w, h]));
+            ui.image("nex-hero", *iw, *ih, rgba, x, top, side, side);
+            ui.set_clip(None);
+        }
+        // Darken the left half so the text sits on it, and the bottom for the buttons.
+        nex_veil(ui, [x, y, w * 0.72, h], 0.86, 0.12, true);
+        nex_veil(ui, [x, y + h * 0.55, w, h * 0.45], 0.0, 0.72, false);
+        ui.stroke_rounded(x, y, w, h, 14.0, 1.2, color::with_alpha(my3_border(), 0.55));
+
+        let pad = 22.0;
+        let mut ty = y + h * 0.26;
+        ui.text_clipped(
+            Face::SemiBold,
+            28.0,
+            x + pad,
+            ty,
+            w - pad * 2.0,
+            my3_text(),
+            &format!("Minecraft {}", horizon_core::VANILLA_VERSION),
+        );
+        ty += 38.0;
+
+        // The modpack chip.
+        let chip_label = "NEX MODPACK";
+        let chip_w = ui.measure(Face::Medium, 9.5, chip_label) + 18.0;
+        let chip = [x + pad, ty, chip_w, 20.0];
+        ui.rounded(chip[0], chip[1], chip[2], chip[3], 5.0, color::with_alpha(color::hex(0x3EDC74, 255), 0.16));
+        ui.centered_fit(Face::Medium, 9.5, chip, color::hex(0x3EDC74, 255), chip_label);
+        ty += 30.0;
+
+        let blurb = [
+            format!(
+                "The {} update is here. Run {} with Vulkan, 260 FPS in the",
+                horizon_core::VANILLA_VERSION,
+                horizon_core::VANILLA_VERSION
+            ),
+            "launcher and the Nex control hub already wired in. One tap and".to_owned(),
+            "you are in the world.".to_owned(),
+        ];
+        let blurb_w = (w * 0.52).clamp(180.0, w - pad * 2.0);
+        for line in blurb {
+            ui.text_clipped(Face::Regular, 11.0, x + pad, ty, blurb_w, my3_muted(), &line);
+            ty += 15.0;
+        }
+
+        // The launch pair sits at the bottom of the card.
+        let btn_y = y + h - 22.0 - 50.0;
+        let launch = [x + pad, btn_y, 168.0, 50.0];
+        let green = color::hex(0x7BE04A, 255);
+        ui.rounded(launch[0], launch[1], launch[2], launch[3], 9.0, green);
+        ui.text(Face::SemiBold, 14.0, launch[0] + 16.0, launch[1] + 8.0, color::hex(0x0B1A08, 255), "LAUNCH NEX");
+        let sub = if installed {
+            "READY TO LAUNCH".to_owned()
+        } else {
+            let pct = (self.catalog.progress_fraction() * 100.0).clamp(0.0, 100.0);
+            format!("{pct:.0}% READY TO LAUNCH")
+        };
+        ui.text(Face::Medium, 8.0, launch[0] + 16.0, launch[1] + 29.0, color::with_alpha(color::hex(0x0B1A08, 255), 0.66), &sub);
+        self.targets.push((launch, Action::Play));
+        let secondary = [launch[0] + launch[2] + 10.0, btn_y, 50.0, 50.0];
+        nex_icon_button(
+            ui,
+            &mut self.targets,
+            secondary,
+            Icon::ArrowRight,
+            color::with_alpha(my3_surface_high(), 0.92),
+            my3_text(),
+            Action::Play,
+        );
+    }
+
+    /// The account card: the character over the card's top edge, the name, the
+    /// progress bar and the three account actions.
+    fn nex_account_card(&mut self, ui: &mut Ui, rect: [f32; 4]) {
+        let [x, y, w, h] = rect;
+        let on_top = self.catalog.config.character_on_top;
+        let head = 54.0;
+        let card_y = if on_top { y + head * 0.55 } else { y };
+        let card_h = if on_top { h - head * 0.55 } else { h };
+        if on_top {
+            let cx = x + (w - head) * 0.5;
+            ui.avatar_head_2d(cx, y, head, &self.catalog.config.name);
+        }
+        ui.rounded(x, card_y, w, card_h, 14.0, my3_card_bg());
+        ui.stroke_rounded(x, card_y, w, card_h, 14.0, 1.2, my3_card_border());
+
+        let inner_x = x + 16.0;
+        let inner_w = w - 32.0;
+        let mut cy = card_y + 18.0;
+        // Progress bar: the profile's readiness.
+        ui.rounded(inner_x, cy, inner_w, 4.0, 2.0, color::with_alpha(my3_text(), 0.12));
+        ui.rounded(inner_x, cy, inner_w, 4.0, 2.0, color::hex(0x8B5CF6, 255));
+        cy += 22.0;
+
+        let name = if self.catalog.config.name.trim().is_empty() {
+            "Player".to_owned()
+        } else {
+            self.catalog.config.name.clone()
+        };
+        ui.centered_fit(Face::SemiBold, 16.0, [inner_x, cy, inner_w, 20.0], my3_text(), &name);
+        cy += 34.0;
+
+        let manage_w = inner_w - 42.0;
+        nex_button(
+            ui,
+            &mut self.targets,
+            [inner_x, cy, manage_w, 32.0],
+            "Manage Account",
+            color::hex(0x7C3AED, 255),
+            color::hex(0xFFFFFF, 255),
+            Action::Page(Page::Account),
+        );
+        nex_icon_button(
+            ui,
+            &mut self.targets,
+            [inner_x + manage_w + 8.0, cy, 34.0, 32.0],
+            Icon::Settings,
+            color::with_alpha(color::hex(0x7C3AED, 255), 0.28),
+            my3_text(),
+            Action::AccountQuickMenu,
+        );
+        cy += 40.0;
+        nex_button(
+            ui,
+            &mut self.targets,
+            [inner_x, cy, inner_w, 32.0],
+            "Your Friends",
+            my3_surface_high(),
+            my3_text(),
+            Action::Page(Page::Friends),
+        );
+        cy += 42.0;
+        let out_w = ui.measure(Face::Regular, 11.5, "Log Out");
+        let out = [inner_x + (inner_w - out_w) * 0.5, cy, out_w, 18.0];
+        ui.text(Face::Regular, 11.5, out[0], out[1], my3_muted(), "Log Out");
+        self.targets.push(([out[0] - 8.0, out[1] - 4.0, out[2] + 16.0, 26.0], Action::AskLogOut));
+    }
+
+    /// The four news cards under the hero.
+    fn nex_news_row(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, compact: bool) {
+        let cards: [(&str, &str, Action); 4] = [
+            ("Run 28 is out", "Nex menus everywhere", Action::OpenNews),
+            ("47 shader packs", "Tap Install to activate", Action::Page(Page::Shaders)),
+            ("4 mods ready", "Zoom, minimap, recipes", Action::Page(Page::Mods)),
+            ("New cosmetics", "For Nex users", Action::QuickCosmetics),
+        ];
+        let gap = 12.0;
+        let cols = if w >= 620.0 { 4 } else { 2 };
+        let rows = cards.len().div_ceil(cols);
+        let cw = (w - gap * (cols as f32 - 1.0)) / cols as f32;
+        let ch = if rows > 1 { (h - gap * (rows as f32 - 1.0)) / rows as f32 } else { h };
+        for (i, (title, sub, action)) in cards.into_iter().enumerate() {
+            let col = i % cols;
+            let row = i / cols;
+            let cx = x + col as f32 * (cw + gap);
+            let cy = y + row as f32 * (ch + gap);
+            let rect = [cx, cy, cw, ch];
+            ui.rounded(cx, cy, cw, ch, 12.0, color::hex(0x000000, 255));
+            ui.stroke_rounded(cx, cy, cw, ch, 12.0, 1.2, color::with_alpha(my3_border(), 0.75));
+            ui.text_clipped(Face::SemiBold, 13.0, cx + 14.0, cy + ch - 42.0, cw - 60.0, my3_text(), title);
+            ui.text_clipped(Face::Regular, 10.5, cx + 14.0, cy + ch - 22.0, cw - 60.0, my3_muted(), sub);
+            let arrow = [cx + cw - 40.0, cy + ch - 40.0, 26.0, 26.0];
+            ui.rounded(arrow[0], arrow[1], arrow[2], arrow[3], 7.0, color::with_alpha(color::hex(0x7C3AED, 255), 0.30));
+            ui.icon(Icon::ArrowRight, arrow[0] + 6.0, arrow[1] + 6.0, 14.0, color::hex(0xD8C7FF, 255));
+            self.targets.push((rect, action));
+        }
+    }
+
+    /// A section screen's title block, with its Back button.
+    fn nex_page_header(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, title: &str, sub: &str) {
+        ui.text(Face::SemiBold, 23.0, x, y, my3_text(), title);
+        ui.text(Face::Regular, 11.5, x, y + 29.0, my3_muted(), sub);
+        let back = [x + w - 72.0, y + 1.0, 72.0, 30.0];
+        nex_button(
+            ui,
+            &mut self.targets,
+            back,
+            "Back",
+            my3_surface_high(),
+            my3_text(),
+            Action::Page(Page::Play),
+        );
+    }
+
+    /// Manage Account: the profile card, then security, premium and the danger zone.
+    fn draw_account_page(&mut self, ui: &mut Ui, x: f32, top: f32, w: f32, h: f32) {
+        self.nex_page_header(ui, x, top, w, "Manage Account", "Your Nex profile, skin and security");
+        let gap = 14.0;
+        let left_w = ((w - gap) * 0.53).floor();
+        let right_x = x + left_w + gap;
+        let right_w = w - left_w - gap;
+        let body_y = top + 52.0;
+        let body_h = (h - body_y - 12.0).max(200.0);
+
+        // ---- profile card
+        ui.rounded(x, body_y, left_w, body_h, 12.0, my3_card_bg());
+        ui.stroke_rounded(x, body_y, left_w, body_h, 12.0, 1.2, my3_card_border());
+        let pad = 16.0;
+        nex_section_label(ui, x + pad, body_y + 14.0, "PROFILE");
+        let avatar = 56.0;
+        ui.avatar_head_2d(x + pad, body_y + 32.0, avatar, &self.catalog.config.name);
+        let name = if self.catalog.config.name.trim().is_empty() {
+            "Player".to_owned()
+        } else {
+            self.catalog.config.name.clone()
+        };
+        let text_x = x + pad + avatar + 14.0;
+        ui.text_clipped(Face::SemiBold, 16.0, text_x, body_y + 34.0, left_w - pad * 2.0 - avatar - 20.0, my3_text(), &name);
+        let email = self.account_email();
+        ui.text_clipped(Face::Regular, 11.0, text_x, body_y + 56.0, left_w - pad * 2.0 - avatar - 20.0, my3_muted(), &email);
+        let chip_w = ui.measure(Face::Medium, 9.0, "PREMIUM") + 16.0;
+        let chip = [text_x, body_y + 74.0, chip_w, 18.0];
+        ui.rounded(chip[0], chip[1], chip[2], chip[3], 4.0, color::with_alpha(color::hex(0x8B5CF6, 255), 0.35));
+        ui.centered_fit(Face::Medium, 9.0, chip, color::hex(0xD8C7FF, 255), "PREMIUM");
+
+        let rows = [
+            ("Username", name.clone()),
+            ("Email", email),
+            ("Member since", "Dec 2026".to_owned()),
+            ("Skin model", "Classic".to_owned()),
+            ("Cape", "Nex".to_owned()),
+        ];
+        let mut ry = body_y + 104.0;
+        for (label, value) in rows {
+            ui.fill(x + pad, ry - 8.0, left_w - pad * 2.0, 1.0, color::with_alpha(my3_border(), 0.6));
+            nex_row(ui, x + pad, ry + 2.0, left_w - pad * 2.0, label, &value, my3_text());
+            ry += 32.0;
+        }
+        let btn_y = ry + 10.0;
+        nex_button(
+            ui,
+            &mut self.targets,
+            [x + pad, btn_y, left_w - pad * 2.0, 32.0],
+            "Change Skin",
+            color::hex(0x7C3AED, 255),
+            color::hex(0xFFFFFF, 255),
+            Action::Page(Page::Skins),
+        );
+        nex_button(
+            ui,
+            &mut self.targets,
+            [x + pad, btn_y + 40.0, left_w - pad * 2.0, 32.0],
+            "Change Cape",
+            my3_surface_high(),
+            my3_text(),
+            Action::ChangeCape,
+        );
+
+        // ---- right column: security, premium, danger zone
+        let sec_h = 132.0;
+        ui.rounded(right_x, body_y, right_w, sec_h, 12.0, my3_card_bg());
+        ui.stroke_rounded(right_x, body_y, right_w, sec_h, 12.0, 1.2, my3_card_border());
+        nex_section_label(ui, right_x + pad, body_y + 14.0, "SECURITY");
+        let rw = right_w - pad * 2.0;
+        nex_row(ui, right_x + pad, body_y + 36.0, rw, "Password", "••••••••", my3_muted());
+        nex_row(ui, right_x + pad, body_y + 60.0, rw, "Two-step login", "On", color::hex(0x3EDC74, 255));
+        nex_row(ui, right_x + pad, body_y + 84.0, rw, "Devices", "2 signed in", my3_text());
+        nex_button(
+            ui,
+            &mut self.targets,
+            [right_x + pad, body_y + sec_h - 42.0, rw, 30.0],
+            "Change Password",
+            my3_surface_high(),
+            my3_text(),
+            Action::ChangePassword,
+        );
+
+        let prem_y = body_y + sec_h + 12.0;
+        ui.rounded(right_x, prem_y, right_w, 116.0, 12.0, my3_card_bg());
+        ui.stroke_rounded(right_x, prem_y, right_w, 116.0, 12.0, 1.2, my3_card_border());
+        nex_section_label(ui, right_x + pad, prem_y + 14.0, "PREMIUM");
+        nex_row(ui, right_x + pad, prem_y + 36.0, rw, "Plan", "Premium $10/m", my3_text());
+        nex_row(ui, right_x + pad, prem_y + 60.0, rw, "Renews", "12 Jan 2027", my3_text());
+        nex_button(
+            ui,
+            &mut self.targets,
+            [right_x + pad, prem_y + 78.0, rw, 30.0],
+            "Manage Subscription",
+            my3_surface_high(),
+            my3_text(),
+            Action::ManageSubscription,
+        );
+
+        let danger_y = prem_y + 128.0;
+        if danger_y + 70.0 <= body_y + body_h {
+            ui.rounded(right_x, danger_y, right_w, 66.0, 12.0, my3_card_bg());
+            ui.stroke_rounded(right_x, danger_y, right_w, 66.0, 12.0, 1.2, color::with_alpha(color::hex(0xF87171, 255), 0.55));
+            nex_section_label(ui, right_x + pad, danger_y + 12.0, "DANGER ZONE");
+            nex_button(
+                ui,
+                &mut self.targets,
+                [right_x + pad, danger_y + 30.0, rw, 28.0],
+                "Delete Account",
+                color::with_alpha(color::hex(0xF87171, 255), 0.14),
+                color::hex(0xF87171, 255),
+                Action::DeleteAccount,
+            );
+        }
+    }
+
+    /// The account's email, or a placeholder when the session has none.
+    fn account_email(&self) -> String {
+        self.login
+            .profile
+            .clone()
+            .map(|p| p)
+            .filter(|p| p.contains('@'))
+            .unwrap_or_else(|| "not signed in".to_owned())
+    }
+
+    /// Your Friends: the search field, the filter chips and the rows.
+    fn draw_friends_page(&mut self, ui: &mut Ui, x: f32, top: f32, w: f32, h: f32) {
+        self.nex_page_header(ui, x, top, w, "Your Friends", "12 friends · 4 online now");
+        let add = [x + w - 72.0, top + 1.0, 72.0, 30.0];
+        ui.rounded(add[0], add[1], add[2], add[3], 8.0, color::hex(0x7C3AED, 255));
+        ui.centered_fit(Face::Medium, 11.5, add, color::hex(0xFFFFFF, 255), "+ Add Friend");
+        self.targets.push((add, Action::AddFriend));
+
+        let mut y = top + 52.0;
+        let search = [x, y, w, 34.0];
+        ui.rounded(search[0], search[1], search[2], search[3], 9.0, my3_surface());
+        ui.stroke_rounded(search[0], search[1], search[2], search[3], 9.0, 1.2, my3_border());
+        ui.icon(Icon::Search, search[0] + 12.0, search[1] + 9.0, 15.0, my3_muted());
+        ui.text(Face::Regular, 11.5, search[0] + 36.0, search[1] + 9.0, my3_muted(), "Search friends");
+        self.targets.push((search, Action::Field("friends_search")));
+        y += 44.0;
+
+        let tabs = [("All 12", 0u8), ("Online 4", 1), ("Requests 2", 2)];
+        let mut tx = x;
+        for (label, tab) in tabs {
+            let tw = ui.measure(Face::Medium, 11.0, label) + 24.0;
+            let active = self.friends_tab == tab;
+            let rect = [tx, y, tw, 26.0];
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 6.0, if active { color::with_alpha(color::hex(0x7C3AED, 255), 0.35) } else { my3_surface() });
+            if active {
+                ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 6.0, 1.0, color::hex(0x8B5CF6, 255));
+            }
+            ui.centered_fit(Face::Medium, 11.0, rect, if active { my3_text() } else { my3_muted() }, label);
+            self.targets.push((rect, Action::FriendsTab(tab)));
+            tx += tw + 8.0;
+        }
+        y += 38.0;
+
+        // Placeholder rows: the friends backend is not wired into the launcher yet.
+        let friends: [(&str, &str, &str, bool); 6] = [
+            ("Steve", "In a world · Survival 26.3", "Join", true),
+            ("Alex", "Playing Skyblock", "Join", true),
+            ("Mira", "In the launcher", "Message", true),
+            ("Zara", "Playing Bedwars", "Join", true),
+            ("Kai", "Last seen 2h ago", "", false),
+            ("Dev", "Last seen yesterday", "", false),
+        ];
+        let row_h = 48.0;
+        let row_gap = 8.0;
+        let mut ry = y;
+        for (i, (name, sub, action_label, online)) in friends.iter().enumerate() {
+            if ry + row_h > h - 8.0 {
+                break;
+            }
+            if self.friends_tab == 1 && !*online {
+                continue;
+            }
+            if self.friends_tab == 2 {
+                break;
+            }
+            let rect = [x, ry, w, row_h];
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 10.0, my3_card_bg());
+            ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 10.0, 1.0, my3_card_border());
+            let av = 28.0;
+            let palette = [0x2F855A, 0x4C51BF, 0xB83280, 0x9C4221, 0x2B6CB0, 0x553C9A];
+            ui.rounded(x + 12.0, ry + (row_h - av) * 0.5, av, av, 7.0, color::hex(palette[i % palette.len()], 255));
+            let initial = name.chars().next().unwrap_or('?').to_uppercase().to_string();
+            ui.centered_fit(Face::SemiBold, 12.0, [x + 12.0, ry + (row_h - av) * 0.5, av, av], color::hex(0xFFFFFF, 255), &initial);
+            ui.text_clipped(Face::SemiBold, 12.5, x + 50.0, ry + 10.0, (w - 220.0).max(80.0), my3_text(), name);
+            ui.text_clipped(Face::Regular, 10.5, x + 50.0, ry + 28.0, (w - 220.0).max(80.0), my3_muted(), sub);
+            if !action_label.is_empty() {
+                let bw = ui.measure(Face::Medium, 10.5, action_label) + 24.0;
+                let b = [x + 148.0, ry + (row_h - 24.0) * 0.5, bw, 24.0];
+                ui.rounded(b[0], b[1], b[2], b[3], 6.0, color::with_alpha(color::hex(0x7C3AED, 255), 0.30));
+                ui.centered_fit(Face::Medium, 10.5, b, my3_text(), action_label);
+                self.targets.push((b, Action::FriendAction(i)));
+            }
+            let dot = 7.0;
+            ui.rounded(x + w - 22.0, ry + (row_h - dot) * 0.5, dot, dot, dot * 0.5, if *online { color::hex(0x3EDC74, 255) } else { color::with_alpha(my3_muted(), 0.6) });
+            ry += row_h + row_gap;
+        }
+    }
+
+    /// One news card, opened as a page.
+    fn draw_news_page(&mut self, ui: &mut Ui, x: f32, top: f32, w: f32, h: f32) {
+        self.nex_page_header(ui, x, top, w, "Run 28 is out", "Launcher news");
+        let mut y = top + 52.0;
+        let band_h = 168.0;
+        ui.rounded(x, y, w, band_h, 12.0, my3_card_bg());
+        nex_veil(ui, [x + w * 0.55, y, w * 0.45, band_h], 0.0, 0.55, true);
+        ui.stroke_rounded(x, y, w, band_h, 12.0, 1.0, my3_card_border());
+        let chip_w = ui.measure(Face::Medium, 9.5, "UPDATE") + 18.0;
+        let chip = [x + 18.0, y + 18.0, chip_w, 19.0];
+        ui.rounded(chip[0], chip[1], chip[2], chip[3], 4.0, color::with_alpha(color::hex(0x3EDC74, 255), 0.18));
+        ui.centered_fit(Face::Medium, 9.5, chip, color::hex(0x3EDC74, 255), "UPDATE");
+        ui.text(Face::SemiBold, 24.0, x + 18.0, y + 88.0, my3_text(), "Run 28 is out");
+        ui.text(Face::Regular, 10.5, x + 18.0, y + 124.0, my3_muted(), "Today · Nex team · 2 min read");
+        y += band_h + 18.0;
+
+        let body = [
+            "Run 28 brings the Nex menus everywhere: the launcher, the in game pause screen and the world list all use the same dark skin now.",
+            "What is new: 47 shader packs, 4 mods ready to install, faster downloads and a new account panel with your character on top.",
+            "Fixed: the launcher no longer freezes when a world is loading in the background.",
+        ];
+        for line in body {
+            ui.text_clipped(Face::Regular, 11.5, x, y, w, my3_text(), line);
+            y += 30.0;
+        }
+
+        let btn_y = h - 52.0;
+        nex_button(
+            ui,
+            &mut self.targets,
+            [x, btn_y, 168.0, 34.0],
+            "Update Now",
+            color::hex(0x7C3AED, 255),
+            color::hex(0xFFFFFF, 255),
+            Action::NewsUpdate,
+        );
+        nex_button(
+            ui,
+            &mut self.targets,
+            [x + 180.0, btn_y, 140.0, 34.0],
+            "Later",
+            my3_surface_high(),
+            my3_text(),
+            Action::CloseNews,
+        );
+    }
+
+    /// The compact settings screen the quick menu opens.
+    fn draw_nex_settings_page(&mut self, ui: &mut Ui, x: f32, top: f32, w: f32, h: f32) {
+        self.nex_page_header(ui, x, top, w, "Settings", "Appearance, game and downloads");
+        let gap = 14.0;
+        let left_w = ((w - gap) * 0.53).floor();
+        let right_x = x + left_w + gap;
+        let right_w = w - left_w - gap;
+        let body_y = top + 52.0;
+        let pad = 16.0;
+        let body_h = (h - body_y - 12.0).max(220.0);
+
+        // ---- appearance
+        ui.rounded(x, body_y, left_w, body_h, 12.0, my3_card_bg());
+        ui.stroke_rounded(x, body_y, left_w, body_h, 12.0, 1.2, my3_card_border());
+        nex_section_label(ui, x + pad, body_y + 14.0, "APPEARANCE");
+        let rw = left_w - pad * 2.0;
+        let mut ry = body_y + 36.0;
+        ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), "Theme");
+        // Six preset dots.
+        let swatches = [0x7C3AED, 0x38BDF8, 0x3EDC74, 0xFF5A4E, 0xFFB020, 0x8C949B];
+        let dot = 16.0;
+        let mut sx = x + pad + rw - swatches.len() as f32 * (dot + 6.0) + 6.0;
+        for c in swatches {
+            ui.rounded(sx, ry - 2.0, dot, dot, dot * 0.5, color::hex(c, 255));
+            sx += dot + 6.0;
+        }
+        let theme_hit = [x + pad, ry - 6.0, rw, 26.0];
+        self.targets.push((theme_hit, Action::SettingsCat(SettingsCategory::Theme)));
+        ry += 40.0;
+
+        ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), "GUI scale");
+        let slider_w = (rw * 0.5).max(80.0);
+        let slider_x = x + pad + rw - slider_w - 52.0;
+        ui.rounded(slider_x, ry + 6.0, slider_w, 4.0, 2.0, color::with_alpha(my3_text(), 0.15));
+        let pct = self.catalog.config.ui_scale_percent.max(85).min(130);
+        let frac = ((pct as f32 - 85.0) / 45.0).clamp(0.0, 1.0);
+        ui.rounded(slider_x, ry + 6.0, slider_w * frac.max(0.04), 4.0, 2.0, color::hex(0x8B5CF6, 255));
+        ui.rounded(slider_x + slider_w * frac - 6.0, ry + 2.0, 12.0, 12.0, 6.0, color::hex(0xFFFFFF, 255));
+        let scale_label = format!("{}%", pct);
+        ui.text(Face::Regular, 11.0, slider_x + slider_w + 12.0, ry + 2.0, my3_text(), &scale_label);
+        self.targets.push(([slider_x, ry - 4.0, slider_w, 22.0], Action::GuiScale));
+        ry += 40.0;
+
+        for (label, on, action) in [
+            ("Dark background", self.catalog.config.dark_background, Action::ToggleDarkBackground),
+            ("Character on top of card", self.catalog.config.character_on_top, Action::ToggleCharacterOnTop),
+        ] {
+            ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), label);
+            let tw = 38.0;
+            let tx = x + pad + rw - tw;
+            ui.rounded(tx, ry - 4.0, tw, 20.0, 10.0, if on { color::hex(0x7C3AED, 255) } else { color::with_alpha(my3_text(), 0.18) });
+            let knob = 14.0;
+            let kx = if on { tx + tw - knob - 3.0 } else { tx + 3.0 };
+            ui.rounded(kx, ry - 1.0, knob, knob, knob * 0.5, color::hex(0xFFFFFF, 255));
+            self.targets.push(([tx - 4.0, ry - 8.0, tw + 8.0, 28.0], action));
+            ry += 38.0;
+        }
+
+        // ---- game and downloads
+        let mut gy = body_y;
+        let game_h = 140.0;
+        ui.rounded(right_x, gy, right_w, game_h, 12.0, my3_card_bg());
+        ui.stroke_rounded(right_x, gy, right_w, game_h, 12.0, 1.2, my3_card_border());
+        nex_section_label(ui, right_x + pad, gy + 14.0, "GAME");
+        let rw2 = right_w - pad * 2.0;
+        nex_row(ui, right_x + pad, gy + 36.0, rw2, "Memory", "4 GB", my3_text());
+        nex_row(ui, right_x + pad, gy + 62.0, rw2, "Renderer", self.catalog.config.renderer.label(), my3_text());
+        nex_row(ui, right_x + pad, gy + 88.0, rw2, "Java arguments", "Default", my3_text());
+        gy += game_h + 12.0;
+
+        let dl_h = 140.0;
+        ui.rounded(right_x, gy, right_w, dl_h, 12.0, my3_card_bg());
+        ui.stroke_rounded(right_x, gy, right_w, dl_h, 12.0, 1.2, my3_card_border());
+        nex_section_label(ui, right_x + pad, gy + 14.0, "DOWNLOADS");
+        nex_row(ui, right_x + pad, gy + 36.0, rw2, "Folder", "/storage/Nex", my3_text());
+        nex_row(ui, right_x + pad, gy + 62.0, rw2, "Language", "English", my3_text());
+        let run = format!("Run {}", crate::backend::VERSION);
+        nex_row(ui, right_x + pad, gy + 88.0, rw2, "Version", &run, my3_text());
+    }
+
+    /// The small square quick menu, drawn over the page.
+    fn draw_quick_menu(&mut self, ui: &mut Ui, w: f32, h: f32) {
+        ui.rounded(0.0, 0.0, w, h, 0.0, horizon_client::hud::rgba(0, 0, 0, 120));
+        let items: [(&str, Icon, Action); 5] = [
+            ("Profile", Icon::Skins, Action::QuickProfile),
+            ("Cosmetics", Icon::Packs, Action::QuickCosmetics),
+            ("Redeem Code", Icon::Plus, Action::QuickRedeem),
+            ("Settings", Icon::Settings, Action::QuickSettings),
+            ("Help", Icon::FileText, Action::QuickHelp),
+        ];
+        let menu_w = 190.0;
+        let row_h = 38.0;
+        let menu_h = row_h * items.len() as f32 + 12.0;
+        let x = (w - menu_w - 40.0).max(12.0);
+        let y = ((h - menu_h) * 0.5).max(60.0);
+        ui.rounded(x, y, menu_w, menu_h, 12.0, my3_surface());
+        ui.stroke_rounded(x, y, menu_w, menu_h, 12.0, 1.2, color::with_alpha(my3_accent(), 0.45));
+        for (i, (label, icon, action)) in items.into_iter().enumerate() {
+            let ry = y + 6.0 + i as f32 * row_h;
+            let rect = [x + 6.0, ry, menu_w - 12.0, row_h - 2.0];
+            ui.icon(icon, rect[0] + 8.0, rect[1] + (row_h - 15.0) * 0.5, 15.0, my3_accent());
+            ui.text(Face::Medium, 12.0, rect[0] + 32.0, rect[1] + 9.0, my3_text(), label);
+            self.targets.push((rect, action));
+        }
+        // Any tap outside the menu closes it.
+        self.targets.push(([0.0, 0.0, x, h], Action::CloseQuickMenu));
+    }
+
+    /// The log-out confirmation.
+    fn draw_logout_confirm(&mut self, ui: &mut Ui, w: f32, h: f32) {
+        ui.rounded(0.0, 0.0, w, h, 0.0, horizon_client::hud::rgba(0, 0, 0, 190));
+        let mw = (w - 32.0).min(360.0);
+        let mh = 168.0;
+        let x = (w - mw) * 0.5;
+        let y = (h - mh) * 0.5;
+        ui.rounded(x, y, mw, mh, 12.0, my3_surface());
+        ui.stroke_rounded(x, y, mw, mh, 12.0, 1.4, my3_accent());
+        ui.text(Face::SemiBold, 17.0, x + 20.0, y + 20.0, my3_text(), "Log out of Nex?");
+        let body = [
+            "You will need to sign in again before you can",
+            "launch a game. Your worlds and settings stay on",
+            "this device.",
+        ];
+        let mut by = y + 52.0;
+        for line in body {
+            ui.text(Face::Regular, 11.5, x + 20.0, by, my3_muted(), line);
+            by += 17.0;
+        }
+        let bw = (mw - 52.0) * 0.5;
+        nex_button(
+            ui,
+            &mut self.targets,
+            [x + 20.0, y + mh - 52.0, bw, 32.0],
+            "Cancel",
+            my3_surface_high(),
+            my3_text(),
+            Action::CancelLogOut,
+        );
+        nex_button(
+            ui,
+            &mut self.targets,
+            [x + 32.0 + bw, y + mh - 52.0, bw, 32.0],
+            "Log Out",
+            color::hex(0x7C3AED, 255),
+            color::hex(0xFFFFFF, 255),
+            Action::ConfirmLogOut,
+        );
+    }
 }

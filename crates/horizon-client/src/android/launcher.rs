@@ -71,6 +71,12 @@ pub(super) struct Launcher {
     drag: Option<gesture::Drag>,
     chooser: Option<chooser::Chooser>,
     exit_confirmation: bool,
+    /// The start screen's small square quick menu is open.
+    pub(super) quick_menu: bool,
+    /// The log-out confirmation is open over whatever screen asked for it.
+    pub(super) logout_confirm: bool,
+    /// The friends list's selected filter: 0 all, 1 online, 2 requests.
+    pub(super) friends_tab: u8,
     login: login::Login,
     wardrobe: wardrobe::Wardrobe,
     session_worker: Option<mpsc::Receiver<std::result::Result<PreparedAccount, String>>>,
@@ -280,6 +286,9 @@ impl Launcher {
             drag: None,
             chooser: None,
             exit_confirmation: false,
+            quick_menu: false,
+            logout_confirm: false,
+            friends_tab: 0,
             login: login::Login::new(),
             session_worker: prewarm_session_worker,
             session_ready: false,

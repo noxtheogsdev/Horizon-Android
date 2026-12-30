@@ -113,6 +113,11 @@ pub(crate) struct AnimState {
     pub dt: f32,
     /// 0..1 press state of the control under the finger.
     pub press_anim: f32,
+    /// 0..1 open state of each overlay, so they close as smoothly as they open.
+    pub quick_t: f32,
+    pub notes_t: f32,
+    pub social_t: f32,
+    pub logout_t: f32,
 }
 
 impl Default for AnimState {
@@ -140,6 +145,10 @@ impl Default for AnimState {
             switches: std::collections::HashMap::new(),
             dt: 0.016,
             press_anim: 0.0,
+            quick_t: 0.0,
+            notes_t: 0.0,
+            social_t: 0.0,
+            logout_t: 0.0,
         }
     }
 }
@@ -318,6 +327,16 @@ pub(super) enum Action {
     ConfirmExit,
     /// Ask before leaving, from the top bar's close button.
     RequestExit,
+    /// Open or close the notifications panel under the top bar's bell.
+    ToggleNotifications,
+    /// Open or close the row of social links under the top bar's icons.
+    ToggleSocialMenu,
+    CloseSocialMenu,
+    /// Open one of the social links in the browser.
+    SocialLink(u8),
+    CloseNotifications,
+    ClearNotifications,
+    ViewAllNotifications,
     Next,
     Previous,
     Profile,
@@ -897,6 +916,32 @@ fn nex_border() -> u32 {
     color::with_alpha(color::hex(0xFFFFFF, 255), 0.10)
 }
 
+/// The links the top bar's social row offers: his own YouTube and Instagram,
+/// the project's issue tracker for support, and the plain front page for the
+/// two accounts that have no handle yet.
+const SOCIAL_LINKS: [(&str, &str); 5] = [
+    ("X", "https://x.com/"),
+    ("YouTube", "https://www.youtube.com/@NOX_YT99"),
+    ("Instagram", "https://www.instagram.com/nox_yt69"),
+    ("Support", "https://github.com/GoyDevv/Horizon-Android/issues"),
+    ("Telegram", "https://telegram.org/"),
+];
+
+/// A bell: a dome, a lip and a clapper, drawn with the launcher's primitives.
+fn draw_bell_glyph(ui: &mut Ui, cx: f32, cy: f32, size: f32, color: u32) {
+    let w = size;
+    let h = size;
+    let top = cy - h * 0.5;
+    // dome
+    ui.rounded(cx - w * 0.34, top + h * 0.10, w * 0.68, h * 0.52, w * 0.34, color);
+    // body
+    ui.fill(cx - w * 0.34, top + h * 0.36, w * 0.68, h * 0.30, color);
+    // lip
+    ui.rounded(cx - w * 0.46, top + h * 0.62, w * 0.92, h * 0.14, h * 0.07, color);
+    // clapper
+    ui.rounded(cx - w * 0.11, top + h * 0.80, w * 0.22, h * 0.18, w * 0.11, color);
+}
+
 fn page_icon(page: Page) -> Icon {
     match page {
         Page::Play => Icon::Play,
@@ -1402,6 +1447,9 @@ impl Launcher {
         let mut bx = rail_w + 14.0;
         for icon in [Icon::Close, Icon::Play, Icon::Monitor, Icon::Share, Icon::ArrowRight] {
             ui.icon(icon, bx, bar_y + 7.0, 13.0, color::with_alpha(my3_text(), 0.55));
+            // Each one opens the same small panel of links under the row.
+            self.targets
+                .push(([bx - 4.0, bar_y, 21.0, 28.0], Action::ToggleSocialMenu));
             bx += 22.0;
         }
         bx += 8.0;
@@ -1437,16 +1485,16 @@ impl Launcher {
         let minimise = [rx, bar_y + 2.0, 24.0, 24.0];
         ui.fill(minimise[0] + 5.0, minimise[1] + 12.0, 14.0, 2.0, color::with_alpha(my3_text(), 0.7));
         rx -= 34.0;
-        for badge in ["30", "30"] {
-            let b = [rx, bar_y + 2.0, 26.0, 26.0];
-            ui.icon(Icon::FileText, b[0] + 6.0, b[1] + 6.0, 14.0, color::with_alpha(my3_text(), 0.75));
-            let bw = ui.measure(Face::Medium, 8.0, badge) + 9.0;
-            let badge_rect = [b[0] + 12.0, b[1] - 3.0, bw, 13.0];
-            ui.rounded(badge_rect[0], badge_rect[1], badge_rect[2], badge_rect[3], 6.5, color::hex(0xE5484D, 255));
-            ui.centered_fit(Face::Medium, 8.0, badge_rect, color::hex(0xFFFFFF, 255), badge);
-            self.targets.push((b, Action::OpenNews));
-            rx -= 30.0;
-        }
+        // One plain bell, no count badge; it opens the notifications panel.
+        let bell = [rx, bar_y + 2.0, 26.0, 26.0];
+        draw_bell_glyph(
+            ui,
+            bell[0] + 13.0,
+            bell[1] + 12.0,
+            15.0,
+            color::with_alpha(my3_text(), 0.78),
+        );
+        self.targets.push((bell, Action::ToggleNotifications));
 
         // ---- Icon rail: the seven pages as icons, the mockup's narrow column ----
         // The active page is a filled accent tile; Settings keeps the foot of
@@ -1489,7 +1537,9 @@ impl Launcher {
             || self.login.visible
             || self.exit_confirmation
             || self.quick_menu
-            || self.logout_confirm;
+            || self.logout_confirm
+            || self.notifications
+            || self.social_menu;
         self.anim.step(
             self.catalog.page,
             self.catalog.settings_category,
@@ -2207,14 +2257,7 @@ impl Launcher {
                 };
                 let snack_w = max_snack_w.min(460.0);
                 let snack_x = content_x + (content_w - snack_w) * 0.5;
-                ui.m3_snackbar_toast(
-                    snack_x,
-                    62.0,
-                    snack_w,
-                    status,
-                    self.error.is_some(),
-                    self.anim.toast_anim,
-                );
+                self.draw_status_toast(&mut ui, snack_x, 62.0, snack_w, status, self.error.is_some());
             }
             if show_corner_links {
                 button(
@@ -2349,13 +2392,40 @@ impl Launcher {
         if self.diagnostics_modal_open {
             self.draw_diagnostics_summary_modal(&mut ui, w, h);
         }
-        if self.quick_menu {
+        // Each overlay eases open and, just as importantly, eases closed: it is
+        // still drawn while its own value drains back to zero.
+        let dt = self.anim.dt;
+        let step = |cur: f32, open: bool| {
+            let target = if open { 1.0 } else { 0.0 };
+            cur + (target - cur) * (dt * 16.0).min(1.0)
+        };
+        self.anim.social_t = step(self.anim.social_t, self.social_menu);
+        self.anim.notes_t = step(self.anim.notes_t, self.notifications);
+        self.anim.quick_t = step(self.anim.quick_t, self.quick_menu);
+        self.anim.logout_t = step(self.anim.logout_t, self.logout_confirm);
+        if self.anim.social_t > 0.01 {
+            self.list_targets.clear();
+            self.list_view = None;
+            if !self.social_menu {
+                self.targets.clear();
+            }
+            self.draw_social_menu(&mut ui, w, h);
+        }
+        if self.anim.notes_t > 0.01 {
+            self.list_targets.clear();
+            self.list_view = None;
+            if !self.notifications {
+                self.targets.clear();
+            }
+            self.draw_notifications(&mut ui, w, h);
+        }
+        if self.anim.quick_t > 0.01 {
             self.targets.clear();
             self.list_targets.clear();
             self.list_view = None;
             self.draw_quick_menu(&mut ui, w, h);
         }
-        if self.logout_confirm {
+        if self.anim.logout_t > 0.01 {
             self.targets.clear();
             self.list_targets.clear();
             self.list_view = None;
@@ -6797,6 +6867,32 @@ impl Launcher {
                 self.quick_menu = false;
                 self.catalog.status = "Help opens in a later build.".into();
             }
+            Some(Action::ToggleNotifications) => {
+                self.notifications ^= true;
+                self.anim.trigger_page_transition();
+            }
+            Some(Action::CloseNotifications) => self.notifications = false,
+            Some(Action::ToggleSocialMenu) => {
+                self.social_menu ^= true;
+                self.anim.trigger_page_transition();
+            }
+            Some(Action::CloseSocialMenu) => self.social_menu = false,
+            Some(Action::SocialLink(index)) => {
+                self.social_menu = false;
+                let (label, url) = SOCIAL_LINKS[index as usize % SOCIAL_LINKS.len()];
+                self.catalog.status = if crate::platform::open_url(url) {
+                    format!("{label} opened in browser.")
+                } else {
+                    format!("No browser available to open {label}.")
+                }
+                .into();
+            }
+            Some(Action::ClearNotifications) => self.notifications_cleared = true,
+            Some(Action::ViewAllNotifications) => {
+                self.notifications = false;
+                self.catalog.page = Page::News;
+                self.anim.trigger_page_transition();
+            }
             Some(Action::AskLogOut) => {
                 self.logout_confirm = true;
             }
@@ -9675,6 +9771,18 @@ fn decode_custom_gif(
 /// The hero backdrop the start screen draws behind its launch card, decoded once.
 static NEX_BACKDROP: std::sync::OnceLock<Option<(u32, u32, Vec<u8>)>> = std::sync::OnceLock::new();
 
+static NEX_GLOW: std::sync::OnceLock<Option<(u32, u32, Vec<u8>)>> = std::sync::OnceLock::new();
+
+/// The light the cave gives off: the crystals and the torches, blurred into a
+/// halo that is laid over the picture so those areas bloom.
+fn nex_glow() -> Option<&'static (u32, u32, Vec<u8>)> {
+    NEX_GLOW
+        .get_or_init(|| {
+            horizon_client::hud::decode_bytes(include_bytes!("../../assets/nex/hero_glow.png")).ok()
+        })
+        .as_ref()
+}
+
 fn nex_backdrop() -> Option<&'static (u32, u32, Vec<u8>)> {
     NEX_BACKDROP
         .get_or_init(|| {
@@ -9801,26 +9909,58 @@ impl Launcher {
         let [x, y, w, h] = rect;
         ui.rounded(x, y, w, h, 14.0, nex_card());
         if let Some((iw, ih, rgba)) = nex_backdrop() {
-            // Cover the card with the picture, centred, clipped to the card.
-            let scale = (w / *iw as f32).max(h / *ih as f32);
-            let dw = *iw as f32 * scale;
-            let dh = *ih as f32 * scale;
+            // The picture is drawn at a whole-number multiple of its own pixels
+            // in device pixels and centred on a pixel, so the card only ever
+            // crops it: nothing is resampled, so it stays as sharp as the file.
+            let d = ui.density.max(0.001);
+            let k = ((w * d) / *iw as f32)
+                .max((h * d) / *ih as f32)
+                .ceil()
+                .max(1.0);
+            let px_w = *iw as f32 * k;
+            let px_h = *ih as f32 * k;
+            let cx = ((x + w * 0.5) * d).round();
+            let cy = ((y + h * 0.5) * d).round();
             ui.set_clip(Some([x, y, w, h]));
-            ui.image(
+            ui.image_px(
                 "nex-hero",
                 *iw,
                 *ih,
                 rgba,
-                x + (w - dw) * 0.5,
-                y + (h - dh) * 0.5,
-                dw,
-                dh,
+                cx - px_w * 0.5,
+                cy - px_h * 0.5,
+                px_w,
+                px_h,
             );
             ui.set_clip(None);
         }
         // Darken the left half so the text sits on it, and the bottom for the buttons.
         nex_veil(ui, [x, y, w * 0.72, h], 0.72, 0.10, true);
         nex_veil(ui, [x, y + h * 0.55, w, h * 0.45], 0.0, 0.62, false);
+        // The cave's own light, laid on top so the crystals and torches bloom.
+        if let Some((gw, gh, rgba)) = nex_glow() {
+            let d = ui.density.max(0.001);
+            let k = ((w * d) / *gw as f32)
+                .max((h * d) / *gh as f32)
+                .ceil()
+                .max(1.0);
+            let px_w = *gw as f32 * k;
+            let px_h = *gh as f32 * k;
+            let cx = ((x + w * 0.5) * d).round();
+            let cy = ((y + h * 0.5) * d).round();
+            ui.set_clip(Some([x, y, w, h]));
+            ui.image_px(
+                "nex-glow",
+                *gw,
+                *gh,
+                rgba,
+                cx - px_w * 0.5,
+                cy - px_h * 0.5,
+                px_w,
+                px_h,
+            );
+            ui.set_clip(None);
+        }
         ui.stroke_rounded(x, y, w, h, 14.0, 1.2, nex_border());
 
         let pad = 22.0;
@@ -9889,27 +10029,13 @@ impl Launcher {
     /// progress bar and the three account actions.
     fn nex_account_card(&mut self, ui: &mut Ui, rect: [f32; 4]) {
         let [x, y, w, h] = rect;
-        let on_top = self.catalog.config.character_on_top;
         let name = self.account_name();
         // The card is as tall as its contents, the way the mockup has it; Log Out
-        // sits below the card, not inside it.
-        // The figure stands above the card with its feet just over the top edge,
-        // and the card fills what is left of the column above Log Out.
-        let fig_w = (w * 0.42).clamp(56.0, 104.0);
-        let fig_h = (fig_w * 2.0).min(h * 0.30);
-        let fig_top = y + 4.0;
-        let card_y = if on_top {
-            fig_top + fig_h - fig_h * 0.08
-        } else {
-            y
-        };
+        // sits below the card, not inside it. It carries no character.
+        let card_y = y;
         let card_h = (h * 0.72)
             .clamp(132.0, 300.0)
             .min(y + h - card_y - 34.0);
-        if on_top {
-            let cx = x + (w - fig_w) * 0.5;
-            ui.avatar_body_2d(cx, fig_top, fig_w, fig_h, &name);
-        }
         ui.rounded(x, card_y, w, card_h, 14.0, nex_card());
         ui.stroke_rounded(x, card_y, w, card_h, 14.0, 1.2, nex_border());
 
@@ -10374,7 +10500,7 @@ impl Launcher {
 
     /// The small square quick menu, drawn over the page.
     fn draw_quick_menu(&mut self, ui: &mut Ui, w: f32, h: f32) {
-        let t = self.anim.modal_anim.clamp(0.2, 1.0);
+        let t = self.anim.quick_t.clamp(0.0, 1.0);
         ui.rounded(
             0.0,
             0.0,
@@ -10408,9 +10534,171 @@ impl Launcher {
         self.targets.push(([0.0, 0.0, x, h], Action::CloseQuickMenu));
     }
 
+    /// The links under the social row: X, YouTube, Instagram, Support, Telegram.
+    fn draw_social_menu(&mut self, ui: &mut Ui, w: f32, h: f32) {
+        let t = self.anim.social_t.clamp(0.0, 1.0);
+        let panel_w = 196.0 * (0.97 + 0.03 * t);
+        let x = 70.0;
+        let y = 44.0 + (1.0 - t) * 4.0;
+        let row_h = 34.0;
+        let items = SOCIAL_LINKS;
+        let panel_h = 8.0 + items.len() as f32 * row_h + 6.0;
+        self.targets.push(([0.0, 0.0, x, h], Action::CloseSocialMenu));
+        self.targets.push((
+            [x + panel_w, 0.0, (w - x - panel_w).max(0.0), h],
+            Action::CloseSocialMenu,
+        ));
+        self.targets.push((
+            [0.0, y + panel_h, w, (h - y - panel_h).max(0.0)],
+            Action::CloseSocialMenu,
+        ));
+        ui.rounded(x, y, panel_w, panel_h, 12.0, nex_secondary());
+        ui.stroke_rounded(x, y, panel_w, panel_h, 12.0, 1.2, nex_border());
+        for (i, (label, _url)) in items.iter().enumerate() {
+            let ry = y + 6.0 + i as f32 * row_h;
+            let rect = [x + 6.0, ry, panel_w - 12.0, row_h - 2.0];
+            ui.text(Face::Medium, 12.0, rect[0] + 12.0, rect[1] + 9.0, my3_text(), label);
+            ui.icon(
+                Icon::ArrowRight,
+                rect[0] + rect[2] - 22.0,
+                rect[1] + (row_h - 13.0) * 0.5,
+                13.0,
+                my3_muted(),
+            );
+            self.targets.push((rect, Action::SocialLink(i as u8)));
+        }
+    }
+
+    /// The status line: a dark panel with the purple accent, the way the account
+    /// card is built. Text that does not fit scrolls through it, with a fade at
+    /// the right edge so it is obvious there is more.
+    fn draw_status_toast(
+        &mut self,
+        ui: &mut Ui,
+        x: f32,
+        y: f32,
+        max_w: f32,
+        text: &str,
+        is_error: bool,
+    ) {
+        if text.trim().is_empty() || max_w <= 60.0 {
+            return;
+        }
+        let t = self.anim.toast_anim.clamp(0.0, 1.0);
+        let h = 36.0;
+        let text_w = ui.measure(Face::SemiBold, 12.0, text);
+        let panel_w = (text_w + 62.0).clamp(160.0, max_w);
+        let by = y + (1.0 - t) * 8.0;
+        ui.rounded(x, by, panel_w, h, 8.0, nex_card());
+        ui.stroke_rounded(x, by, panel_w, h, 8.0, 1.4, nex_primary());
+        let mx = x + 16.0;
+        let my = by + h * 0.5 - 7.0;
+        if is_error {
+            ui.icon(Icon::Close, mx, my, 14.0, nex_primary());
+        } else {
+            ui.icon(Icon::Check, mx, my, 14.0, nex_primary());
+        }
+        let inner_x = x + 38.0;
+        let inner_w = panel_w - 52.0;
+        let ty = by + 11.0;
+        if text_w <= inner_w {
+            ui.text(Face::SemiBold, 12.0, inner_x, ty, my3_text(), text);
+        } else {
+            let cycle = text_w + 64.0;
+            let phase = (self.anim.intro_elapsed * 38.0) % cycle;
+            ui.set_clip(Some([inner_x, by, inner_w, h]));
+            ui.text(Face::SemiBold, 12.0, inner_x - phase, ty, my3_text(), text);
+            ui.text(
+                Face::SemiBold,
+                12.0,
+                inner_x - phase + cycle,
+                ty,
+                my3_text(),
+                text,
+            );
+            ui.set_clip(None);
+            // Fade the right edge into the panel so the cut reads as "more".
+            for i in 0..12 {
+                let a = i as f32 / 11.0;
+                ui.fill(
+                    inner_x + inner_w - 24.0 + i as f32 * 2.0,
+                    by + 2.0,
+                    2.0,
+                    h - 4.0,
+                    color::with_alpha(color::hex(0x0B0D12, 255), a * 0.94),
+                );
+            }
+        }
+    }
+
+    /// The notifications dropdown: updates, activity, and the two footer actions.
+    fn draw_notifications(&mut self, ui: &mut Ui, w: f32, h: f32) {
+        let t = self.anim.notes_t.clamp(0.0, 1.0);
+        let panel_w = (w - 32.0).min(320.0) * (0.97 + 0.03 * t);
+        let x = (w - panel_w - 12.0).max(8.0);
+        let y = 46.0 + (1.0 - t) * 4.0;
+        let row_h = 44.0;
+        let head_h = 30.0;
+        let cleared = self.notifications_cleared;
+        let rows: [(&str, &str, &str); 4] = [
+            ("UPDATE", "Run 28 is out", "Nex menus everywhere"),
+            ("UPDATE", "47 shader packs", "Tap Install to activate"),
+            ("ACTIVITY", "259 Nex mods available", "10 per page, tap Install to enable"),
+            ("ACTIVITY", "Your Friends", "4 of 12 online now"),
+        ];
+        let shown = if cleared { 0 } else { rows.len() };
+        let body_h = if cleared { 56.0 } else { shown as f32 * row_h };
+        let panel_h = head_h + body_h + 44.0;
+        // A tap anywhere outside closes the panel.
+        self.targets.push(([0.0, 0.0, x, h], Action::CloseNotifications));
+        self.targets.push((
+            [x + panel_w, 0.0, (w - x - panel_w).max(0.0), h],
+            Action::CloseNotifications,
+        ));
+        self.targets
+            .push(([0.0, y + panel_h, w, (h - y - panel_h).max(0.0)], Action::CloseNotifications));
+        ui.rounded(x, y, panel_w, panel_h, 12.0, nex_secondary());
+        ui.stroke_rounded(x, y, panel_w, panel_h, 12.0, 1.2, nex_border());
+        ui.text(Face::SemiBold, 13.0, x + 14.0, y + 9.0, my3_text(), "Notifications");
+        let close = [x + panel_w - 32.0, y + 4.0, 28.0, 24.0];
+        ui.icon(Icon::Close, close[0] + 7.0, close[1] + 5.0, 14.0, my3_muted());
+        self.targets.push((close, Action::CloseNotifications));
+        let mut ry = y + head_h;
+        if cleared {
+            ui.text(Face::Regular, 11.5, x + 14.0, ry + 16.0, my3_muted(), "You are all caught up.");
+        }
+        for (kind, title, sub) in rows.into_iter().take(shown) {
+            ui.fill(x + 14.0, ry, panel_w - 28.0, 1.0, nex_border());
+            ui.text(Face::Medium, 8.0, x + 14.0, ry + 8.0, nex_primary(), kind);
+            ui.text_clipped(Face::Medium, 11.5, x + 14.0, ry + 20.0, panel_w - 40.0, my3_text(), title);
+            ui.text_clipped(Face::Regular, 10.0, x + 14.0, ry + 34.0, panel_w - 40.0, my3_muted(), sub);
+            ry += row_h;
+        }
+        let foot = y + panel_h - 40.0;
+        let bw = (panel_w - 40.0) * 0.5;
+        nex_button(
+            ui,
+            &mut self.targets,
+            [x + 14.0, foot, bw, 28.0],
+            "Clear all",
+            nex_card(),
+            my3_text(),
+            Action::ClearNotifications,
+        );
+        nex_button(
+            ui,
+            &mut self.targets,
+            [x + 14.0 + bw + 12.0, foot, bw, 28.0],
+            "View all",
+            nex_primary(),
+            color::hex(0xFFFFFF, 255),
+            Action::ViewAllNotifications,
+        );
+    }
+
     /// The log-out confirmation.
     fn draw_logout_confirm(&mut self, ui: &mut Ui, w: f32, h: f32) {
-        let t = self.anim.modal_anim.clamp(0.2, 1.0);
+        let t = self.anim.logout_t.clamp(0.0, 1.0);
         ui.rounded(
             0.0,
             0.0,

@@ -79,6 +79,12 @@ pub(super) struct Launcher {
     pub(super) friends_tab: u8,
     /// The control under the finger, drawn with a press highlight until release.
     pub(super) press_rect: Option<[f32; 4]>,
+    /// The notifications dropdown is open under the top bar's bell.
+    pub(super) notifications: bool,
+    /// "Clear all" was used, so the panel shows the caught-up state.
+    pub(super) notifications_cleared: bool,
+    /// The social row's link panel is open under the icons.
+    pub(super) social_menu: bool,
     login: login::Login,
     wardrobe: wardrobe::Wardrobe,
     session_worker: Option<mpsc::Receiver<std::result::Result<PreparedAccount, String>>>,
@@ -292,6 +298,9 @@ impl Launcher {
             logout_confirm: false,
             friends_tab: 0,
             press_rect: None,
+            notifications: false,
+            notifications_cleared: false,
+            social_menu: false,
             login: login::Login::new(),
             session_worker: prewarm_session_worker,
             session_ready: false,

@@ -1318,6 +1318,9 @@ impl Launcher {
             }
             _ => return false,
         };
+        // A key or a d-pad reached the grid: the focus ring belongs on screen from
+        // here on, including while focus moves through a list.
+        self.key_nav = true;
         if matches!(button, Button::DPadUp | Button::DPadDown)
             && let Some((_, action)) = self.focus.and_then(|i| self.targets.get(i))
             && let Some(index) = self.list_targets.iter().position(|(_, a)| a == action)
@@ -2441,8 +2444,14 @@ impl Launcher {
         // own rect. The rect never moves or scales while the finger is down, and
         // only the alpha ramps, so the outline cannot flicker, re-rasterize
         // mid-press or shift the layout under it.
+        // A backdrop tap (closing a panel, skipping the intro) presses a rect the
+        // size of the screen; outlining it would paint a box over the whole page.
+        let backdrop = self
+            .press_rect
+            .is_some_and(|[_, _, w, h]| w * h >= 0.85 * ui.w * ui.h);
         if let Some([x, y, pw, ph]) = self.press_rect
             && self.anim.press_anim > 0.02
+            && !backdrop
         {
             let a = self.anim.press_anim.clamp(0.0, 1.0);
             let rad = (ph * 0.22).clamp(6.0, 10.0);
@@ -6836,6 +6845,7 @@ impl Launcher {
             });
             audio.play_button_click();
         }
+        let page_before = self.catalog.page;
         match action {
             Some(Action::PauseInstall) => {
                 let next = !self.install_paused.load(Ordering::Relaxed);
@@ -8582,6 +8592,10 @@ impl Launcher {
             }
             None => {}
         }
+        // A tap that navigated must not leave its press outline on the new page.
+        if self.catalog.page != page_before {
+            self.press_rect = None;
+        }
         Ok(())
     }
 
@@ -8680,9 +8694,13 @@ impl Launcher {
             }
             Action::UiScale => {
                 let pct = (((85.0 + t * 45.0) / 5.0).round() * 5.0) as u32;
-                self.catalog.config.ui_scale_percent = pct;
-                horizon_client::ui_theme::set_ui_scale_percent(pct);
-                let _ = self.catalog.config.save(&self.home);
+                // Live on every move, but written to disk only when the step
+                // actually changes, so a drag does not hammer the settings file.
+                if pct != self.catalog.config.ui_scale_percent {
+                    self.catalog.config.ui_scale_percent = pct;
+                    horizon_client::ui_theme::set_ui_scale_percent(pct);
+                    let _ = self.catalog.config.save(&self.home);
+                }
             }
             Action::GyroSensDelta(_) => {
                 let v = ((0.10 + t * 2.90) * 100.0).round() / 100.0;
@@ -8826,6 +8844,7 @@ impl Launcher {
                     // the GUI-scale slider resizes the UI, and measuring the
                     // finger against the new density would make it run away.
                     self.slider_density = density;
+                    self.slider_px = Some([bar_x * density, bar_w * density]);
                     let frac = ((px - bar_x) / bar_w.max(1.0)).clamp(0.0, 1.0);
                     self.apply_slider_fraction(action, frac);
                 } else {
@@ -8870,6 +8889,7 @@ impl Launcher {
                 // The wash and outline fade out with press_anim and are dropped
                 // once it reaches zero, so a release is smooth, not a snap.
                 self.touch_down = false;
+                self.slider_px = None;
                 if ACTIVE_SLIDER_DRAG.with(|c| c.take()).is_some() {
                     self.drag = None;
                 } else if let Some(drag) = self.drag.take() {
@@ -8890,6 +8910,7 @@ impl Launcher {
             }
             TouchPhase::Cancelled => {
                 self.touch_down = false;
+                self.slider_px = None;
                 ACTIVE_SLIDER_DRAG.with(|c| c.set(None));
                 self.drag = None;
                 self.press_rect = None;
@@ -10444,6 +10465,14 @@ impl Launcher {
             let mut sx = edge - group;
             for preset in ThemePreset::ALL {
                 let (_, _, accent, ..) = preset.palette_rgb();
+                // Feather Black's accent is a red within a shade of Ember's, so the
+                // monochrome theme takes a light neutral dot instead and stays
+                // distinguishable at a glance.
+                let accent = if preset == ThemePreset::FeatherBlack {
+                    0xE6E9EF
+                } else {
+                    accent
+                };
                 let cy = ry + 6.0 - dot * 0.5;
                 ui.rounded(sx, cy, dot, dot, dot * 0.5, color::hex(accent, 255));
                 if preset == self.catalog.config.theme.preset {
@@ -10465,8 +10494,21 @@ impl Launcher {
         ry += 40.0;
 
         ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), "GUI scale");
-        let slider_w = (rw * 0.5).max(80.0);
-        let slider_x = x + pad + rw - slider_w - 52.0;
+        let mut slider_w = (rw * 0.5).max(80.0);
+        let mut slider_x = x + pad + rw - slider_w - 52.0;
+        // While this slider is being dragged the interface rescales under it, so
+        // the track is pinned to the device position it had when the finger went
+        // down; the finger and the picture then keep agreeing for the whole drag.
+        let scale_drag = ACTIVE_SLIDER_DRAG
+            .with(|c| c.get())
+            .filter(|(action, _, _)| *action == Action::UiScale);
+        if scale_drag.is_some()
+            && let Some([px_x, px_w]) = self.slider_px
+        {
+            let d = ui.density.max(0.001);
+            slider_x = px_x / d;
+            slider_w = (px_w / d).max(24.0);
+        }
         ui.rounded(slider_x, ry + 6.0, slider_w, 4.0, 2.0, color::with_alpha(my3_text(), 0.15));
         let pct = if self.catalog.config.ui_scale_percent == 0 {
             100

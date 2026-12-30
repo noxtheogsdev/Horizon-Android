@@ -52,6 +52,8 @@ pub(super) struct Launcher {
     pub(super) touch_down: bool,
     /// The UI density the slider being dragged was drawn at.
     pub(super) slider_density: f32,
+    /// Device-space x and width of the slider track being dragged.
+    pub(super) slider_px: Option<[f32; 2]>,
     /// The last navigation came from a key or a gamepad, not a finger.
     pub(super) key_nav: bool,
     feedback: Option<(pages::Action, Instant)>,
@@ -285,6 +287,7 @@ impl Launcher {
             touch_pointer: false,
             touch_down: false,
             slider_density: 1.0,
+            slider_px: None,
             key_nav: false,
             feedback: None,
             install: Arc::default(),

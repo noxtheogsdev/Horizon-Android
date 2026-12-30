@@ -174,7 +174,7 @@ fn download(build: &Build, version: &str, shared: &Mutex<Shared>) -> Result<Stri
         .map_err(|e| e.to_string())?;
     let about: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     if about["version"].as_str() != Some(version) {
-        return Err(format!("That build is not for Horizon {version}."));
+        return Err(format!("That build is not for Nex {version}."));
     }
     let want = about["sha256"].as_str().unwrap_or_default().to_owned();
     if want.len() != 64 {
@@ -419,7 +419,7 @@ pub fn compile_profile_blocking(
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
-    progress("Ready! HorizonActivity will load libhorizon_android.so on next Play.", 1.0);
+    progress("Ready! The Nex mod host will load libhorizon_android.so on next Play.", 1.0);
     Ok((name, mod_ids))
 }
 

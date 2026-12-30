@@ -669,7 +669,7 @@ fn draw_setting_card(
             let chip_x = x + w - chip_w - 14.0;
             let chip_y = y + (h - 26.0) * 0.5 + 1.0;
             ui.rounded(chip_x, chip_y, chip_w, 26.0, 6.0, my3_accent_soft());
-            ui.stroke_rounded(chip_x, chip_y, chip_w, 26.0, 2.0, my3_accent());
+            ui.stroke_rounded(chip_x, chip_y, chip_w, 26.0, 6.0, 2.0, my3_accent());
             ui.centered_fit(
                 Face::SemiBold,
                 11.0,
@@ -5377,6 +5377,852 @@ impl Launcher {
             // The old Theme Customization screen is gone: the start screen's
             // colour dots are the only theme control now.
             SettingsCategory::Theme => {}
+            SettingsCategory::Controls => {
+                let studio_offset = 196.0;
+                let count = 26;
+                let max_scroll =
+                    (studio_offset + count as f32 * step_y - (list_bottom - list_top)).max(0.0);
+                self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+                self.list_view = Some([list_top, list_bottom, max_scroll]);
+
+                let style = touch_cfg.control_style;
+                let is_mcpe = style == horizon_client::touch::ControlStyle::Mcpe;
+                let is_goy = style == horizon_client::touch::ControlStyle::GoyControl;
+                let sys_name = style.label();
+                let sys_presets = horizon_client::touch::Settings::list_presets(&game_home, style);
+                let preset_label = format!(
+                    "{} ({} presets) v",
+                    touch_cfg.preset_name,
+                    sys_presets.len()
+                );
+                let preset_sub = format!(
+                    "{}  •  controls/{}/{}.json{}",
+                    touch_cfg.preset_description,
+                    style.storage_subdir(),
+                    touch_cfg.preset_id,
+                    if touch_cfg.is_default_preset() {
+                        " (Protected Default)"
+                    } else {
+                        ""
+                    }
+                );
+                let editor_title = format!("{} Control Editor", sys_name);
+                let editor_sub = match style {
+                    horizon_client::touch::ControlStyle::Mcpe => {
+                        "Customize MCPE controls with exact Minecraft sprites, size, opacity & alignment"
+                    }
+                    horizon_client::touch::ControlStyle::GoyControl => {
+                        "Customize GoyControl buttons, custom keys, toggle, swipe & pass-through"
+                    }
+                };
+                let preset_row_title = format!("{} Preset Selector", sys_name);
+                let copy_title = format!("Copy {} Preset ('{}')", sys_name, touch_cfg.preset_name);
+                let copy_btn_label = if self.catalog.editing == Some("profile_name")
+                    && self.catalog.config.preset_edit_mode == "copy"
+                {
+                    "Typing Name..."
+                } else if self.catalog.editing == Some("profile_desc")
+                    && self.catalog.config.preset_edit_mode == "copy"
+                {
+                    "Typing Desc..."
+                } else {
+                    "Copy Preset"
+                };
+                let edit_meta_title = format!("Edit {} Preset Name & Description", sys_name);
+                let edit_meta_sub = if touch_cfg.is_default_preset() {
+                    "Default layout is protected and cannot be renamed or overwritten; use Copy Preset"
+                } else {
+                    "Pencil / Edit: rename or update description of the selected user preset"
+                };
+                let edit_meta_btn = if touch_cfg.is_default_preset() {
+                    "Protected"
+                } else if self.catalog.editing == Some("profile_name")
+                    && self.catalog.config.preset_edit_mode == "edit"
+                {
+                    "Typing Name..."
+                } else if self.catalog.editing == Some("profile_desc")
+                    && self.catalog.config.preset_edit_mode == "edit"
+                {
+                    "Typing Desc..."
+                } else {
+                    "Edit (Pencil)"
+                };
+
+                let mouse_sens = format!("{:.0}%", opts.sensitivity * 200.0);
+                let touch_sens = format!("{:.0}%", touch_cfg.sensitivity * 100.0);
+                let btn_scale = format!("{:.0}%", touch_cfg.button_scale * 100.0);
+                let ptr_size = format!("{:.0}%", touch_cfg.virtual_mouse_pointer_scale * 100.0);
+                let gyro_sens = format!("{:.0}%", touch_cfg.gyro_sensitivity * 100.0);
+                let touch_sens_frac = ((touch_cfg.sensitivity - 0.20) / 2.30).clamp(0.0, 1.0);
+                let btn_scale_frac = ((touch_cfg.button_scale - 0.50) / 1.50).clamp(0.0, 1.0);
+                let ptr_size_frac =
+                    ((touch_cfg.virtual_mouse_pointer_scale - 0.50) / 1.50).clamp(0.0, 1.0);
+                let gyro_sens_frac = ((touch_cfg.gyro_sensitivity - 0.20) / 2.80).clamp(0.0, 1.0);
+                let mouse_sens_frac = opts.sensitivity.clamp(0.0, 1.0);
+                let scheme_str = touch_cfg.mode.label();
+                let zone_str = touch_cfg.joystick_style.move_area.label();
+                let invert_y_active = opts.invert_y || touch_cfg.invert_y;
+                let sprint_latch_active = opts.toggle_sprint || touch_cfg.sprint_toggle;
+
+                let rows: [(&str, &str, SettingControl<'_>); 26] = [
+                    (
+                        "LAYOUT STUDIO, IMPORT & EXPORT PRESETS",
+                        "Material 3 HUD editor, automatic MCPE/GoyControl file importer & location picker export",
+                        SettingControl::SectionHeader(sys_name, Icon::MenuEquals),
+                    ),
+                    (
+                        &editor_title,
+                        editor_sub,
+                        SettingControl::Button(
+                            "Customize Controls",
+                            Action::OpenControlEditor,
+                            true,
+                        ),
+                    ),
+                    (
+                        &preset_row_title,
+                        &preset_sub,
+                        SettingControl::Button(&preset_label, Action::ControlProfileChooser, false),
+                    ),
+                    (
+                        "Import Controls from File Manager",
+                        "Pick a control .json file; auto-detects MCPE or GoyControl and saves to its folder",
+                        SettingControl::Button("Import Controls", Action::ImportControlProfile, true),
+                    ),
+                    (
+                        "Export Active Control Preset",
+                        "Open system File Manager to choose where to save your exported control .json",
+                        SettingControl::Button("Export Controls", Action::ExportControlProfile, false),
+                    ),
+                    (
+                        &copy_title,
+                        "Duplicate selected layout into a new independent preset (asks to replace if same name)",
+                        if self.catalog.editing == Some("profile_name") {
+                            SettingControl::TextField {
+                                label: "PRESET NAME",
+                                value: &self.catalog.config.custom_profile_name,
+                                hint: "Enter preset name",
+                                active: true,
+                                action: Action::Field("profile_name"),
+                            }
+                        } else {
+                            SettingControl::Button(copy_btn_label, Action::CopyActivePreset, false)
+                        },
+                    ),
+                    (
+                        &edit_meta_title,
+                        edit_meta_sub,
+                        if self.catalog.editing == Some("profile_desc") {
+                            SettingControl::TextField {
+                                label: "DESCRIPTION",
+                                value: &self.catalog.config.custom_profile_desc,
+                                hint: "Enter preset description",
+                                active: true,
+                                action: Action::Field("profile_desc"),
+                            }
+                        } else {
+                            SettingControl::Button(
+                                edit_meta_btn,
+                                Action::EditActivePresetMeta,
+                                false,
+                            )
+                        },
+                    ),
+                    (
+                        "CAMERA LOOK & AIMING SENSITIVITY",
+                        "Touch swipe responsiveness, 3D look multiplier, Y-axis inversion & crosshair mode",
+                        SettingControl::SectionHeader("CAMERA", Icon::Shaders),
+                    ),
+                    (
+                        "Sensitivity (Touch Look Speed)",
+                        "Direct finger drag camera rotation speed multiplier",
+                        SettingControl::Slider {
+                            value_label: &touch_sens,
+                            fraction: touch_sens_frac,
+                            minus_action: Action::TouchSensDelta(-0.10),
+                            plus_action: Action::TouchSensDelta(0.10),
+                        },
+                    ),
+                    (
+                        "3D Camera Base Sensitivity",
+                        "Base in-game 3D look sensitivity stored in options.txt",
+                        SettingControl::Slider {
+                            value_label: &mouse_sens,
+                            fraction: mouse_sens_frac,
+                            minus_action: Action::MouseSensDelta(-0.05),
+                            plus_action: Action::MouseSensDelta(0.05),
+                        },
+                    ),
+                    (
+                        "Invert Y-Axis",
+                        "Inverts vertical camera look direction for touch and mouse",
+                        SettingControl::Toggle(invert_y_active, Action::ToggleInvertY),
+                    ),
+                    (
+                        "Split Touch (Aim & Look)",
+                        "Separates aiming and camera look with center crosshair",
+                        SettingControl::Toggle(touch_cfg.crosshair(), Action::ToggleSplitControls),
+                    ),
+                    (
+                        "MOVEMENT, HUD SCALE & ERGONOMICS",
+                        "On-screen button scale, thumbstick vs D-Pad, active touch zone & haptics",
+                        SettingControl::SectionHeader("ERGONOMICS", Icon::Settings),
+                    ),
+                    (
+                        "HUD Button Scale",
+                        "Global size multiplier for on-screen touch buttons",
+                        SettingControl::Slider {
+                            value_label: &btn_scale,
+                            fraction: btn_scale_frac,
+                            minus_action: Action::ButtonScaleDelta(-0.10),
+                            plus_action: Action::ButtonScaleDelta(0.10),
+                        },
+                    ),
+                    (
+                        "Movement Control Scheme",
+                        "Switch between classic D-Pad buttons and analog thumb joystick",
+                        SettingControl::Button(scheme_str, Action::ToggleControlScheme, false),
+                    ),
+                    (
+                        "Joystick Active Touch Zone",
+                        "Choose Follow Finger, Mid-Bottom Left, Right Side, or Fixed origin",
+                        SettingControl::Button(zone_str, Action::CycleJoystickZone, false),
+                    ),
+                    (
+                        "Left-Handed HUD Mirroring",
+                        "Mirrors movement controls to the right side of the screen",
+                        SettingControl::Toggle(touch_cfg.left_handed, Action::ToggleLeftHanded),
+                    ),
+                    (
+                        "Toggle Sprint Mode",
+                        "Latch sprint on a single tap instead of holding the sprint button",
+                        SettingControl::Toggle(sprint_latch_active, Action::ToggleSprintLatch),
+                    ),
+                    (
+                        "Inventory Walk Controls",
+                        "Keep movement controls active while inventory or chest screens are open",
+                        SettingControl::Toggle(
+                            touch_cfg.inventory_controls,
+                            Action::ToggleInventoryControls,
+                        ),
+                    ),
+                    (
+                        "Auto-Jump",
+                        "Automatically jump when walking up 1-block terrain steps",
+                        SettingControl::Toggle(opts.auto_jump, Action::ToggleAutoJump),
+                    ),
+                    (
+                        "Haptic Touch Vibration",
+                        "Tactile vibration feedback when pressing HUD buttons and breaking blocks",
+                        SettingControl::Toggle(touch_cfg.vibrate, Action::ToggleTouchVibrate),
+                    ),
+                    (
+                        "VIRTUAL MOUSE & GYROSCOPE MOTION",
+                        "Windows 11 menu cursor scaling and motion-assisted gyroscope aiming",
+                        SettingControl::SectionHeader("POINTER & GYRO", Icon::Play),
+                    ),
+                    (
+                        "Authoritative Virtual Mouse",
+                        "Enable virtual mouse pointer in menus and on-demand in GoyControl",
+                        SettingControl::Toggle(
+                            touch_cfg.virtual_mouse_enabled,
+                            Action::ToggleVirtualMouseEnabled,
+                        ),
+                    ),
+                    (
+                        "Virtual Cursor Scale",
+                        "Adjust size of the Windows 11 virtual mouse arrow in menus",
+                        SettingControl::Slider {
+                            value_label: &ptr_size,
+                            fraction: ptr_size_frac,
+                            minus_action: Action::PointerSizeDelta(-0.10),
+                            plus_action: Action::PointerSizeDelta(0.10),
+                        },
+                    ),
+                    (
+                        "Gyroscope Aiming",
+                        "Tilt your phone for fine bow and crosshair aiming adjustments",
+                        SettingControl::Toggle(touch_cfg.gyroscope, Action::ToggleGyro),
+                    ),
+                    (
+                        "Gyroscope Sensitivity",
+                        "Fine-tune motion tilt speed when Gyroscope Aiming is enabled",
+                        SettingControl::Slider {
+                            value_label: &gyro_sens,
+                            fraction: gyro_sens_frac,
+                            minus_action: Action::GyroSensDelta(-0.10),
+                            plus_action: Action::GyroSensDelta(0.10),
+                        },
+                    ),
+                ];
+
+                ui.set_clip(Some([
+                    content_x - 2.0,
+                    list_top,
+                    content_w + 4.0,
+                    (list_bottom - list_top).max(1.0),
+                ]));
+
+                // M3 Expressive Control Engine Hero Selector Cards
+                let picker_y = list_top - self.catalog.scroll;
+                if picker_y + 66.0 >= list_top && picker_y <= list_bottom {
+                    let half_w = (content_w - 10.0) * 0.5;
+                    for (i, (title, sub, badge, selected, action)) in [
+                        (
+                            "MCPE (Default)",
+                            "Vanilla touch sprites, D-Pad & thumbstick",
+                            "CLASSIC HUD",
+                            is_mcpe,
+                            Action::SelectControlMode(horizon_client::touch::ControlStyle::Mcpe),
+                        ),
+                        (
+                            "GoyControl",
+                            "Custom multi-bind HUD, macros & pass-through",
+                            "PRO OVERLAY",
+                            is_goy,
+                            Action::SelectControlMode(
+                                horizon_client::touch::ControlStyle::GoyControl,
+                            ),
+                        ),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let rx = content_x + i as f32 * (half_w + 10.0);
+                        let rect = [rx, picker_y, half_w, 66.0];
+                        if let Some(c) = ui.clip_rect(rect) {
+                            self.targets.push((c, action));
+                        }
+                        self.list_targets.push((rect, action));
+                        ui.rounded(
+                            rx,
+                            picker_y,
+                            half_w,
+                            66.0,
+                            18.0,
+                            if selected {
+                                nex_secondary()
+                            } else {
+                                nex_card()
+                            },
+                        );
+                        ui.stroke_rounded(
+                            rx,
+                            picker_y,
+                            half_w,
+                            66.0,
+                            10.0,
+                            2.0,
+                            if selected {
+                                nex_primary()
+                            } else {
+                                nex_border()
+                            },
+                        );
+                        if selected {
+                            ui.rounded(rx + 4.0, picker_y + 12.0, 4.0, 42.0, 2.0, nex_primary());
+                        }
+                        let rad_x = rx + 16.0;
+                        let rad_y = picker_y + 23.0;
+                        ui.stroke_rounded(
+                            rad_x,
+                            rad_y,
+                            20.0,
+                            20.0,
+                            10.0,
+                            1.8,
+                            if selected { nex_primary() } else { my3_muted() },
+                        );
+                        if selected {
+                            ui.rounded(rad_x + 5.0, rad_y + 5.0, 10.0, 10.0, 5.0, nex_primary());
+                        }
+                        let chip_w = 78.0;
+                        let chip_x = rx + half_w - chip_w - 10.0;
+                        ui.rounded(
+                            chip_x,
+                            picker_y + 10.0,
+                            chip_w,
+                            20.0,
+                            10.0,
+                            if selected {
+                                my3_accent_soft()
+                            } else {
+                                nex_secondary()
+                            },
+                        );
+                        ui.centered_fit(
+                            Face::SemiBold,
+                            11.0,
+                            [chip_x + 4.0, picker_y + 10.0, chip_w - 8.0, 22.0],
+                            if selected { nex_primary() } else { my3_muted() },
+                            if selected { "ACTIVE" } else { badge },
+                        );
+                        let text_x = rx + 44.0;
+                        let max_w = (half_w - 134.0).max(56.0);
+                        let fitted = ui.fit_text(Face::SemiBold, 14.5, title, max_w);
+                        ui.text(
+                            Face::SemiBold,
+                            14.5,
+                            text_x,
+                            picker_y + 11.0,
+                            my3_text(),
+                            &fitted,
+                        );
+                        let sub_max_w = (half_w - 54.0).max(60.0);
+                        let fitted_sub = ui.fit_text(Face::Regular, 11.5, sub, sub_max_w);
+                        ui.text(
+                            Face::Regular,
+                            11.5,
+                            text_x,
+                            picker_y + 36.0,
+                            my3_muted(),
+                            &fitted_sub,
+                        );
+                    }
+                }
+
+                // Material Design 3 Control Studio Workbench Card (Two-tier: Full-width Header + 3-Button Action Bar)
+                let wb_y = list_top + 74.0 - self.catalog.scroll;
+                let wb_h = 114.0;
+                if wb_y + wb_h >= list_top && wb_y <= list_bottom {
+                    ui.rounded(content_x, wb_y, content_w, wb_h, 10.0, nex_secondary());
+                    ui.stroke_rounded(content_x, wb_y, content_w, wb_h, 10.0, 2.0, nex_primary());
+                    ui.rounded(
+                        content_x + 14.0,
+                        wb_y + 12.0,
+                        42.0,
+                        42.0,
+                        13.0,
+                        my3_accent_soft(),
+                    );
+                    ui.icon(
+                        Icon::Gamepad,
+                        content_x + 25.0,
+                        wb_y + 23.0,
+                        20.0,
+                        nex_primary(),
+                    );
+                    let studio_hdr = format!(
+                        "{} Studio  •  Active Preset: {}",
+                        sys_name, touch_cfg.preset_name
+                    );
+                    let hdr_max = (content_w - 82.0).max(120.0);
+                    let fitted_hdr = ui.fit_text(Face::SemiBold, 14.0, &studio_hdr, hdr_max);
+                    ui.text(
+                        Face::SemiBold,
+                        14.0,
+                        content_x + 66.0,
+                        wb_y + 10.0,
+                        my3_text(),
+                        &fitted_hdr,
+                    );
+                    let path_tag = format!(
+                        "Storage: {}/{}.json  •  {} buttons",
+                        style.storage_subdir(),
+                        touch_cfg.preset_id,
+                        if is_goy {
+                            touch_cfg.custom_buttons.len()
+                        } else {
+                            14 + touch_cfg.custom_buttons.len()
+                        }
+                    );
+                    let fitted_path = ui.fit_text(Face::Regular, 11.2, &path_tag, hdr_max);
+                    ui.text(
+                        Face::Regular,
+                        11.2,
+                        content_x + 66.0,
+                        wb_y + 30.0,
+                        my3_muted(),
+                        &fitted_path,
+                    );
+                    let fitted_desc =
+                        ui.fit_text(Face::Regular, 10.8, &touch_cfg.preset_description, hdr_max);
+                    ui.text(
+                        Face::Regular,
+                        10.8,
+                        content_x + 66.0,
+                        wb_y + 47.0,
+                        nex_primary(),
+                        &fitted_desc,
+                    );
+
+                    // Studio Quick Action Buttons along the bottom row of the Workbench Card
+                    let btn_gap = 8.0;
+                    let btn_w_sm = ((content_w - 28.0 - 2.0 * btn_gap) / 3.0).max(76.0);
+                    let btn_y_wb = wb_y + 68.0;
+                    let r_editor = [content_x + 14.0, btn_y_wb, btn_w_sm, 36.0];
+                    let r_import = [r_editor[0] + btn_w_sm + btn_gap, btn_y_wb, btn_w_sm, 36.0];
+                    let r_export = [r_import[0] + btn_w_sm + btn_gap, btn_y_wb, btn_w_sm, 36.0];
+                    for (rect, lbl, act, primary) in [
+                        (r_editor, "Open Editor", Action::OpenControlEditor, true),
+                        (r_import, "Import JSON", Action::ImportControlProfile, false),
+                        (r_export, "Export Save", Action::ExportControlProfile, false),
+                    ] {
+                        button(ui, &mut self.targets, rect, lbl, act, primary);
+                        self.list_targets.push((rect, act));
+                    }
+                }
+
+                for (i, (title, sub, ctrl)) in rows.into_iter().enumerate() {
+                    let y = list_top + studio_offset + i as f32 * step_y - self.catalog.scroll;
+                    if y + card_h < list_top || y > list_bottom {
+                        continue;
+                    }
+                    draw_setting_card(
+                        ui,
+                        &mut self.targets,
+                        &mut self.list_targets,
+                        &mut self.anim,
+                        content_x,
+                        y,
+                        content_w,
+                        card_h,
+                        title,
+                        sub,
+                        ctrl,
+                    );
+                }
+                ui.set_clip(None);
+            }
+            SettingsCategory::Experimental => {
+                let c = &self.catalog.config;
+                let count = 9;
+                let max_scroll = (count as f32 * step_y - (list_bottom - list_top)).max(0.0);
+                self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+                self.list_view = Some([list_top, list_bottom, max_scroll]);
+
+                let active_mode_badge = if c.super_perf_mode {
+                    "Super Perf Active"
+                } else if c.battery_perf_mode {
+                    "Battery Saver Active"
+                } else if c.max_fps_mode {
+                    "260 FPS Uncapped"
+                } else {
+                    "Balanced Default"
+                };
+
+                let rows: [(&str, &str, SettingControl<'_>); 9] = [
+                    (
+                        "PERFORMANCE PROFILES & GPU PIPELINE",
+                        "Hardware-tuned presets for Mali-G52 / Adreno GPUs and high-refresh displays",
+                        SettingControl::SectionHeader(active_mode_badge, Icon::Flask),
+                    ),
+                    (
+                        "Super Performance Mode",
+                        "Aggressive chunk culling, fast clouds, minimal particles & Vulkan batching",
+                        SettingControl::Toggle(c.super_perf_mode, Action::ToggleSuperPerf),
+                    ),
+                    (
+                        "Battery Performance Mode",
+                        "Caps framerate to 60 FPS with VSync and reduces background worker wakeups",
+                        SettingControl::Toggle(c.battery_perf_mode, Action::ToggleBatteryPerf),
+                    ),
+                    (
+                        "Max FPS Mode (Uncapped 260 FPS)",
+                        "Disables VSync, unlocks framerate ceiling and requests maximum display Hz",
+                        SettingControl::Toggle(c.max_fps_mode, Action::ToggleMaxFpsMode),
+                    ),
+                    (
+                        "LOW-LATENCY INPUT, STREAMING & SCHEDULER",
+                        "Direct touch dispatch, 4 MiB chunk upload budget boost & Android ADPF thermal hints",
+                        SettingControl::SectionHeader("Engine Tuning", Icon::Gear),
+                    ),
+                    (
+                        "Zero-Latency Touch Pipeline",
+                        "Bypasses redundant pointer filtering for instant camera & virtual mouse response",
+                        SettingControl::Toggle(
+                            c.zero_latency_touch,
+                            Action::ToggleZeroLatencyTouch,
+                        ),
+                    ),
+                    (
+                        "Fast Chunk Mesh Upload Boost",
+                        "Increases per-frame GPU upload budget to 4 MiB to eliminate movement stutter",
+                        SettingControl::Toggle(c.fast_chunk_upload, Action::ToggleFastChunkUpload),
+                    ),
+                    (
+                        "Android ADPF Performance Hints",
+                        "Sends real-time CPU thermal & frame-work hints to the Android scheduler",
+                        SettingControl::Toggle(
+                            c.device.performance_hints,
+                            Action::PerformanceHints,
+                        ),
+                    ),
+                    (
+                        "Detailed GPU Pass Profiling",
+                        "Records per-pass GPU timings in diagnostic reports (adds minor overhead)",
+                        SettingControl::Toggle(c.device.gpu_profile, Action::GpuProfile),
+                    ),
+                ];
+
+                ui.set_clip(Some([
+                    content_x - 2.0,
+                    list_top,
+                    content_w + 4.0,
+                    (list_bottom - list_top).max(1.0),
+                ]));
+                for (i, (title, sub, ctrl)) in rows.into_iter().enumerate() {
+                    let y = list_top + i as f32 * step_y - self.catalog.scroll;
+                    if y + card_h < list_top || y > list_bottom {
+                        continue;
+                    }
+                    draw_setting_card(
+                        ui,
+                        &mut self.targets,
+                        &mut self.list_targets,
+                        &mut self.anim,
+                        content_x,
+                        y,
+                        content_w,
+                        card_h,
+                        title,
+                        sub,
+                        ctrl,
+                    );
+                }
+                ui.set_clip(None);
+            }
+            SettingsCategory::Diagnostics => {
+                let c = &self.catalog.config;
+                let count = 7;
+                let max_scroll = (count as f32 * step_y - (list_bottom - list_top)).max(0.0);
+                self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+                self.list_view = Some([list_top, list_bottom, max_scroll]);
+
+                let has_err = self.home.join("android-error.txt").is_file();
+                let health_badge = if has_err {
+                    "Crash Log Recorded"
+                } else {
+                    "Runtime Healthy"
+                };
+
+                let rows: [(&str, &str, SettingControl<'_>); 7] = [
+                    (
+                        "RUNTIME HEALTH & CRASH DIAGNOSTICS",
+                        "Live engine summary, shader/Vulkan health check, crash logs & ZIP bundle export",
+                        SettingControl::SectionHeader(health_badge, Icon::Terminal),
+                    ),
+                    (
+                        "Inspect logs & device summary",
+                        "Open interactive Diagnostics & Runtime Health Summary dialog",
+                        SettingControl::Button("View Summary", Action::Logs, true),
+                    ),
+                    (
+                        "Export diagnostic report (.zip)",
+                        "Packages logs and device info into a local ZIP for troubleshooting",
+                        SettingControl::Button("Export ZIP", Action::ExportDiagnostics, false),
+                    ),
+                    (
+                        "FRAME TELEMETRY & WORLD STORAGE",
+                        "JSONL frame-time recorder and direct access to profile world saves",
+                        SettingControl::SectionHeader("Telemetry & Saves", Icon::Folder),
+                    ),
+                    (
+                        "Record gameplay performance",
+                        "Captures frame-time and chunk-build telemetry during Play (up to 30 min)",
+                        SettingControl::Toggle(c.record_performance, Action::RecordPerformance),
+                    ),
+                    (
+                        "Export raw performance data (.jsonl)",
+                        "Share or inspect recorded frame telemetry in Android Files",
+                        SettingControl::Button("Export JSONL", Action::ExportPerformance, false),
+                    ),
+                    (
+                        "World backup & file manager",
+                        "Open worlds folder in system Files to back up or copy saves",
+                        SettingControl::Button("World Files", Action::WorldFiles, false),
+                    ),
+                ];
+
+                ui.set_clip(Some([
+                    content_x - 2.0,
+                    list_top,
+                    content_w + 4.0,
+                    (list_bottom - list_top).max(1.0),
+                ]));
+                for (i, (title, sub, ctrl)) in rows.into_iter().enumerate() {
+                    let y = list_top + i as f32 * step_y - self.catalog.scroll;
+                    if y + card_h < list_top || y > list_bottom {
+                        continue;
+                    }
+                    draw_setting_card(
+                        ui,
+                        &mut self.targets,
+                        &mut self.list_targets,
+                        &mut self.anim,
+                        content_x,
+                        y,
+                        content_w,
+                        card_h,
+                        title,
+                        sub,
+                        ctrl,
+                    );
+                }
+                ui.set_clip(None);
+            }
+            SettingsCategory::Account => {
+                let status_line = self.login.status(&self.catalog.config.name);
+                let active_name = self
+                    .login
+                    .profile
+                    .clone()
+                    .unwrap_or_else(|| self.catalog.config.name.clone());
+                let saved_count = self.login.saved_accounts.len();
+                let mut cur_y = list_top;
+
+                // 1. Active Account Obsidian Status Banner
+                let banner_h = 74.0;
+                ui.rounded(content_x, cur_y, content_w, banner_h, 8.0, nex_secondary());
+                ui.stroke_rounded(
+                    content_x,
+                    cur_y,
+                    content_w,
+                    banner_h,
+                    8.0,
+                    2.0,
+                    if self.login.signed_in {
+                        nex_primary()
+                    } else {
+                        mc_diamond_accent()
+                    },
+                );
+                ui.avatar_head_2d(content_x + 14.0, cur_y + 15.0, 44.0, &active_name);
+                let act_btn_w = if compact { 104.0 } else { 128.0 };
+                let right_zone = if self.login.signed_in {
+                    act_btn_w * 2.0 + 28.0
+                } else {
+                    act_btn_w + 20.0
+                };
+                let info_max = (content_w - 72.0 - right_zone).max(90.0);
+                let fit_name = ui.fit_text(Face::SemiBold, 16.5, &active_name, info_max);
+                ui.text(
+                    Face::SemiBold,
+                    16.5,
+                    content_x + 68.0,
+                    cur_y + 13.0,
+                    my3_text(),
+                    &fit_name,
+                );
+                let sub_acct = format!("{status_line}  •  {saved_count} saved account(s)");
+                let fit_sub = ui.fit_text(Face::Regular, 12.2, &sub_acct, info_max);
+                ui.text(
+                    Face::Regular,
+                    12.2,
+                    content_x + 68.0,
+                    cur_y + 39.0,
+                    my3_muted(),
+                    &fit_sub,
+                );
+                let btn_y = cur_y + (banner_h - 44.0) * 0.5;
+                if self.login.signed_in {
+                    button(
+                        ui,
+                        &mut self.targets,
+                        [content_x + content_w - act_btn_w * 2.0 - 20.0, btn_y, act_btn_w, 44.0],
+                        "Saved Accounts",
+                        Action::SavedAccounts,
+                        false,
+                    );
+                    button(
+                        ui,
+                        &mut self.targets,
+                        [content_x + content_w - act_btn_w - 12.0, btn_y, act_btn_w, 44.0],
+                        "Sign Out",
+                        Action::SignOut,
+                        false,
+                    );
+                } else {
+                    button(
+                        ui,
+                        &mut self.targets,
+                        [content_x + content_w - act_btn_w - 12.0, btn_y, act_btn_w, 44.0],
+                        "Saved Accounts",
+                        Action::SavedAccounts,
+                        false,
+                    );
+                }
+                cur_y += banner_h + 10.0;
+
+                // 2. Crystal-clear Error Alert Banner (if an auth or network error occurred)
+                if let Some(err_msg) = self.error.as_deref() {
+                    let err_h = 48.0;
+                    let danger = horizon_client::ui_theme::active_theme().danger;
+                    ui.rounded(content_x, cur_y, content_w, err_h, 8.0, my3_cancel_bg());
+                    ui.stroke_rounded(content_x, cur_y, content_w, err_h, 8.0, 2.0, danger);
+                    ui.text_clipped(
+                        Face::SemiBold,
+                        12.0,
+                        content_x + 14.0,
+                        cur_y + 15.0,
+                        content_w - 28.0,
+                        my3_text(),
+                        &format!("Account Error: {err_msg}"),
+                    );
+                    cur_y += err_h + 10.0;
+                }
+
+                // 3. Provider Cards: Microsoft / Ely.by / Offline (2px obsidian frames, >=44dp buttons)
+                let providers: [(&str, &str, &str, Action, bool); 3] = [
+                    (
+                        "Microsoft / Xbox Live",
+                        "Sign in with your official Mojang & Xbox Live account for online servers",
+                        "Microsoft Sign-In",
+                        Action::MicrosoftAccount,
+                        true,
+                    ),
+                    (
+                        "Ely.by Account",
+                        "Sign in with Ely.by credentials & 2FA for custom skins and Ely.by servers",
+                        "Ely.by Sign-In",
+                        Action::ElySignIn,
+                        true,
+                    ),
+                    (
+                        "Offline Player Profile",
+                        "Set a local username for singleplayer worlds and offline LAN sessions",
+                        "Offline Profile",
+                        Action::OfflineAccount,
+                        false,
+                    ),
+                ];
+                let p_card_h = 68.0;
+                for (title, sub, cta, act, hi) in providers {
+                    if cur_y + p_card_h > list_bottom + 8.0 {
+                        break;
+                    }
+                    ui.rounded(content_x, cur_y, content_w, p_card_h, 8.0, nex_card());
+                    ui.stroke_rounded(
+                        content_x,
+                        cur_y,
+                        content_w,
+                        p_card_h,
+                        8.0,
+                        2.0,
+                        if hi { nex_primary() } else { nex_border() },
+                    );
+                    let cta_w = 178.0f32.min(content_w * 0.42);
+                    let t_max = (content_w - cta_w - 36.0).max(90.0);
+                    let fit_t = ui.fit_text(Face::SemiBold, 15.5, title, t_max);
+                    let fit_s = ui.fit_text(Face::Regular, 12.5, sub, t_max);
+                    ui.text(Face::SemiBold, 15.5, content_x + 16.0, cur_y + 11.0, my3_text(), &fit_t);
+                    ui.text(Face::Regular, 12.5, content_x + 16.0, cur_y + 36.0, my3_muted(), &fit_s);
+                    button(
+                        ui,
+                        &mut self.targets,
+                        [
+                            content_x + content_w - cta_w - 14.0,
+                            cur_y + (p_card_h - 44.0) * 0.5,
+                            cta_w,
+                            44.0,
+                        ],
+                        cta,
+                        act,
+                        hi,
+                    );
+                    cur_y += p_card_h + 10.0;
+                }
+            }
             SettingsCategory::Overview => {}
         }
     }

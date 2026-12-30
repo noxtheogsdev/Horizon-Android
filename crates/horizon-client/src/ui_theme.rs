@@ -927,12 +927,15 @@ impl Cache {
         }
         // Fit project icons (<= 48x48) and wide gallery screenshots (<= 96x54) into the dedicated
         // bottom image band (`y: 320..512`) so they never overflow the atlas shelf.
-        // Project icons and gallery shots keep their small budget; a square image
-        // may use the whole band, which is what the launcher's hero backdrop does.
-        let (max_w, max_h) = if w > h * 4 / 3 {
+        // A picture at least 256px on a side is a backdrop and keeps its own
+        // pixels (the atlas band is 2048x704); smaller images are icons and
+        // gallery shots with a tight budget.
+        let (max_w, max_h) = if w >= 256 && h >= 256 {
+            (2048u32, 704u32)
+        } else if w > h * 4 / 3 {
             (96u32, 54u32)
         } else {
-            (512u32, 512u32)
+            (48u32, 48u32)
         };
         let (tw, th, mut masked) = if w > max_w || h > max_h {
             let scale = (max_w as f32 / w as f32).min(max_h as f32 / h as f32);
@@ -1488,6 +1491,96 @@ impl<'a> Ui<'a> {
             }
         }
         self.border(x, y, size, size, radius, theme.border_strong);
+    }
+
+    /// Draw the account's whole figure as a flat paper doll: head, body, arms
+    /// and legs cut from the 64x64 skin, the way the mockup shows it. Falls back
+    /// to a drawn Steve-like figure when the account has no skin yet.
+    pub fn avatar_body_2d(&mut self, x: f32, y: f32, w: f32, h: f32, player_name: &str) {
+        let unit = (w / 16.0).min(h / 32.0);
+        if unit <= 0.5 {
+            return;
+        }
+        let ox = x + (w - unit * 16.0) * 0.5;
+        let oy = y + (h - unit * 32.0) * 0.5;
+        // (skin u, skin v, skin w, skin h) and where the part sits in the doll.
+        let parts: [((u32, u32, u32, u32), (f32, f32)); 6] = [
+            ((44, 20, 4, 12), (0.0, 8.0)),   // right arm
+            ((36, 52, 4, 12), (12.0, 8.0)),  // left arm
+            ((4, 20, 4, 12), (4.0, 20.0)),   // right leg
+            ((20, 52, 4, 12), (8.0, 20.0)),  // left leg
+            ((20, 20, 8, 12), (4.0, 8.0)),   // body
+            ((8, 8, 8, 8), (4.0, 0.0)),      // head
+        ];
+        let skin = crate::skin_head::body(player_name);
+        for (i, ((su, sv, sw, sh), (dx, dy))) in parts.into_iter().enumerate() {
+            let px = ox + dx * unit;
+            let py = oy + dy * unit;
+            let pw = sw as f32 * unit;
+            let ph = sh as f32 * unit;
+            match &skin {
+                Some(pixels) => {
+                    let step_x = pw / sw as f32;
+                    let step_y = ph / sh as f32;
+                    for row in 0..sh {
+                        for col in 0..sw {
+                            let at = ((sv + row) * 64 + (su + col)) as usize;
+                            let texel = pixels.get(at).copied().unwrap_or(0);
+                            let alpha = texel >> 24;
+                            if alpha == 0 {
+                                continue;
+                            }
+                            self.fill(
+                                px + col as f32 * step_x,
+                                py + row as f32 * step_y,
+                                step_x + 0.35,
+                                step_y + 0.35,
+                                color::hex(texel & 0x00FF_FFFF, alpha as u8),
+                            );
+                        }
+                    }
+                }
+                None => {
+                    // No skin yet: a plain figure in Steve's colours.
+                    const SKIN: u32 = 0xC68E5E;
+                    const SHIRT: u32 = 0x00_AFAF;
+                    const PANTS: u32 = 0x3B3B9E;
+                    const SHOE: u32 = 0x4B4B4B;
+                    let tone = match i {
+                        0 | 1 => SHIRT,
+                        2 | 3 => PANTS,
+                        4 => SHIRT,
+                        _ => SKIN,
+                    };
+                    self.fill(px, py, pw, ph, color::hex(tone, 255));
+                    if i == 2 || i == 3 {
+                        self.fill(px, py + ph * 0.8, pw, ph * 0.2, color::hex(SHOE, 255));
+                    }
+                    if i == 5 {
+                        self.avatar_head_2d(px, py, pw, player_name);
+                    }
+                }
+            }
+        }
+        // The hat layer over the face, when the skin has one.
+        if let Some(head) = crate::skin_head::head(player_name) {
+            let step = unit;
+            for row in 0..8 {
+                for col in 0..8 {
+                    let hat = head.hat[row][col];
+                    if hat >> 24 == 0 {
+                        continue;
+                    }
+                    self.fill(
+                        ox + (4.0 + col as f32) * step,
+                        oy + row as f32 * step,
+                        step + 0.35,
+                        step + 0.35,
+                        color::hex(hat & 0x00FF_FFFF, (hat >> 24) as u8),
+                    );
+                }
+            }
+        }
     }
 
     /// Draw an authentic Material You 3 Switch (`52x28dp` pill track with sliding thumb and checkmark).

@@ -21,9 +21,72 @@ pub struct HeadSkin {
 }
 
 static CACHE: OnceLock<Mutex<HashMap<String, Option<HeadSkin>>>> = OnceLock::new();
+/// The whole 64x64 skin per name, packed `0xAARRGGBB` row-major, so the
+/// launcher can draw the account's figure and not only its face.
+static BODIES: OnceLock<Mutex<HashMap<String, Option<Vec<u32>>>>> = OnceLock::new();
 
 fn cache() -> &'static Mutex<HashMap<String, Option<HeadSkin>>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn bodies() -> &'static Mutex<HashMap<String, Option<Vec<u32>>>> {
+    BODIES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn store_body(name: &str, w: u32, h: u32, rgba: &[u8]) {
+    if w < 64 || h < 32 || rgba.len() < (w as usize * h as usize * 4) {
+        return;
+    }
+    let mut px = Vec::with_capacity(64 * 64);
+    for y in 0..64u32 {
+        for x in 0..64u32 {
+            let (rgb, alpha) = match pixel(w, h, rgba, x, y) {
+                Some(found) => found,
+                None => (0, 0),
+            };
+            px.push((u32::from(alpha) << 24) | rgb);
+        }
+    }
+    if let Ok(mut map) = bodies().lock() {
+        map.insert(name.to_owned(), Some(px));
+    }
+}
+
+/// The account's whole skin as 64x64 packed `0xAARRGGBB` pixels, or `None`
+/// while it is being fetched or when the name has no skin at all.
+pub fn body(player: &str) -> Option<Vec<u32>> {
+    let name = player.trim();
+    if name.is_empty() || name.len() > 16 || name.contains(char::is_whitespace) {
+        return None;
+    }
+    if let Some(found) = bodies().lock().ok()?.get(name) {
+        return found.clone();
+    }
+    if let Some(px) = prepared_body() {
+        if let Ok(mut map) = bodies().lock() {
+            map.insert(name.to_owned(), Some(px.clone()));
+        }
+        return Some(px);
+    }
+    // A head lookup decodes the same skin; it stores the body on the way.
+    let _ = head(name);
+    bodies().lock().ok()?.get(name).cloned().flatten()
+}
+
+fn prepared_body() -> Option<Vec<u32>> {
+    let appearance = crate::skins::appearance::current()?;
+    let (rgba, _slim) = appearance.skin.as_ref()?;
+    if rgba.len() < 64 * 64 * 4 {
+        return None;
+    }
+    let mut px = Vec::with_capacity(64 * 64);
+    for y in 0..64u32 {
+        for x in 0..64u32 {
+            let (rgb, alpha) = pixel(64, 64, rgba, x, y)?;
+            px.push((u32::from(alpha) << 24) | rgb);
+        }
+    }
+    Some(px)
 }
 
 /// Put an already decoded head in the session cache, so the launcher can draw
@@ -54,6 +117,11 @@ pub fn head(player: &str) -> Option<HeadSkin> {
     // the game will show, so it wins over a public-profile lookup.
     if let Some(skin) = prepared_skin() {
         map.insert(name.to_owned(), Some(skin));
+        if let Some(appearance) = crate::skins::appearance::current()
+            && let Some((rgba, _slim)) = appearance.skin.as_ref()
+        {
+            store_body(name, 64, 64, rgba);
+        }
         return Some(skin);
     }
     // One attempt per name and session: a miss is cached as a miss.
@@ -131,7 +199,9 @@ fn fetch(name: &str) -> Option<HeadSkin> {
         .read_to_end(&mut png)
         .ok()?;
     let (w, h, rgba) = crate::hud::decode_bytes(&png).ok()?;
-    from_rgba(w, h, &rgba)
+    let skin = from_rgba(w, h, &rgba);
+    store_body(name, w, h, &rgba);
+    skin
 }
 
 fn pixel(w: u32, h: u32, rgba: &[u8], x: u32, y: u32) -> Option<(u32, u8)> {

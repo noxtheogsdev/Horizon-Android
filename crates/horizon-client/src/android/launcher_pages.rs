@@ -8619,8 +8619,8 @@ impl Launcher {
         let chip_label = "NEX MODPACK";
         let chip_w = ui.measure(Face::Medium, 9.5, chip_label) + 18.0;
         let chip = [x + pad, ty, chip_w, 20.0];
-        ui.rounded(chip[0], chip[1], chip[2], chip[3], 5.0, color::with_alpha(color::hex(0x3EDC74, 255), 0.16));
-        ui.centered_fit(Face::Medium, 9.5, chip, color::hex(0x3EDC74, 255), chip_label);
+        ui.rounded(chip[0], chip[1], chip[2], chip[3], 5.0, color::with_alpha(my3_accent(), 0.18));
+        ui.centered_fit(Face::Medium, 9.5, chip, my3_accent(), chip_label);
         ty += 30.0;
 
         let blurb = [
@@ -8641,16 +8641,16 @@ impl Launcher {
         // The launch pair sits at the bottom of the card.
         let btn_y = y + h - 22.0 - 50.0;
         let launch = [x + pad, btn_y, 168.0, 50.0];
-        let green = color::hex(0x7BE04A, 255);
-        ui.rounded(launch[0], launch[1], launch[2], launch[3], 9.0, green);
-        ui.text(Face::SemiBold, 14.0, launch[0] + 16.0, launch[1] + 8.0, color::hex(0x0B1A08, 255), "LAUNCH NEX");
+        let accent = my3_accent();
+        ui.rounded(launch[0], launch[1], launch[2], launch[3], 9.0, accent);
+        ui.text(Face::SemiBold, 14.0, launch[0] + 16.0, launch[1] + 8.0, my3_on_accent(), "LAUNCH NEX");
         let sub = if installed {
             "READY TO LAUNCH".to_owned()
         } else {
             let pct = (self.catalog.progress_fraction() * 100.0).clamp(0.0, 100.0);
             format!("{pct:.0}% READY TO LAUNCH")
         };
-        ui.text(Face::Medium, 8.0, launch[0] + 16.0, launch[1] + 29.0, color::with_alpha(color::hex(0x0B1A08, 255), 0.66), &sub);
+        ui.text(Face::Medium, 8.0, launch[0] + 16.0, launch[1] + 29.0, color::with_alpha(my3_on_accent(), 0.72), &sub);
         self.targets.push((launch, Action::Play));
         let secondary = [launch[0] + launch[2] + 10.0, btn_y, 50.0, 50.0];
         nex_icon_button(
@@ -9020,8 +9020,8 @@ impl Launcher {
         ui.stroke_rounded(x, y, w, band_h, 12.0, 1.0, nex_border());
         let chip_w = ui.measure(Face::Medium, 9.5, "UPDATE") + 18.0;
         let chip = [x + 18.0, y + 18.0, chip_w, 19.0];
-        ui.rounded(chip[0], chip[1], chip[2], chip[3], 4.0, color::with_alpha(color::hex(0x3EDC74, 255), 0.18));
-        ui.centered_fit(Face::Medium, 9.5, chip, color::hex(0x3EDC74, 255), "UPDATE");
+        ui.rounded(chip[0], chip[1], chip[2], chip[3], 4.0, color::with_alpha(my3_accent(), 0.20));
+        ui.centered_fit(Face::Medium, 9.5, chip, my3_accent(), "UPDATE");
         ui.text(Face::SemiBold, 24.0, x + 18.0, y + 88.0, my3_text(), "Run 28 is out");
         ui.text(Face::Regular, 10.5, x + 18.0, y + 124.0, my3_muted(), "Today · Nex team · 2 min read");
         y += band_h + 18.0;

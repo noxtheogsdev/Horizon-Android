@@ -9824,14 +9824,22 @@ impl Launcher {
         let name = self.account_name();
         // The card is as tall as its contents, the way the mockup has it; Log Out
         // sits below the card, not inside it.
-        let card_h = (h * 0.72).clamp(132.0, 300.0);
-        let fig_w = (w * 0.46).clamp(64.0, 110.0);
-        let fig_h = (fig_w * 2.0).min(h * 0.52);
-        let overlap = if on_top { fig_h * 0.55 } else { 0.0 };
-        let card_y = y + overlap;
+        // The figure stands above the card with its feet just over the top edge,
+        // and the card fills what is left of the column above Log Out.
+        let fig_w = (w * 0.42).clamp(56.0, 104.0);
+        let fig_h = (fig_w * 2.0).min(h * 0.30);
+        let fig_top = y + 4.0;
+        let card_y = if on_top {
+            fig_top + fig_h - fig_h * 0.08
+        } else {
+            y
+        };
+        let card_h = (h * 0.72)
+            .clamp(132.0, 300.0)
+            .min(y + h - card_y - 34.0);
         if on_top {
             let cx = x + (w - fig_w) * 0.5;
-            ui.avatar_body_2d(cx, card_y - fig_h + fig_h * 0.22, fig_w, fig_h, &name);
+            ui.avatar_body_2d(cx, fig_top, fig_w, fig_h, &name);
         }
         ui.rounded(x, card_y, w, card_h, 14.0, nex_card());
         ui.stroke_rounded(x, card_y, w, card_h, 14.0, 1.2, nex_border());

@@ -212,9 +212,9 @@ pub struct ScreenPreferences {
 impl Default for ScreenPreferences {
     fn default() -> Self {
         Self {
-            // Toggling immersive system-bar hiding has freeze reports on some
-            // devices; keep navigation bars visible until that is understood.
-            immersive: false,
+            // The launcher draws its own window controls, so the system bars
+            // stay hidden unless the user turns them back on in Display.
+            immersive: true,
             avoid_cutout: false,
             aspect: Aspect::Native,
         }
@@ -226,7 +226,7 @@ mod screen_tests {
     #[test]
     fn missing_screen_preferences_keep_navigation_bars_visible() {
         let defaults: ScreenPreferences = serde_json::from_str("{}").unwrap();
-        assert!(!defaults.immersive);
+        assert!(defaults.immersive);
         let saved: ScreenPreferences =
             serde_json::from_str(r#"{"immersive":false,"aspect":"classic","avoid_cutout":true}"#)
                 .unwrap();

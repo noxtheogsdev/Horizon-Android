@@ -869,6 +869,24 @@ fn draw_sun_glyph(ui: &mut Ui, cx: f32, cy: f32, r: f32, color: u32) {
     }
 }
 
+/// The mockup's own colours: the purple primary, a neutral dark secondary, and
+/// near-black panels. They stay put whatever theme is picked.
+fn nex_primary() -> u32 {
+    color::hex(0x7C3AED, 255)
+}
+
+fn nex_secondary() -> u32 {
+    color::hex(0x1B1D23, 255)
+}
+
+fn nex_card() -> u32 {
+    color::with_alpha(color::hex(0x0B0D12, 255), 0.86)
+}
+
+fn nex_border() -> u32 {
+    color::with_alpha(color::hex(0xFFFFFF, 255), 0.10)
+}
+
 fn page_icon(page: Page) -> Icon {
     match page {
         Page::Play => Icon::Play,
@@ -935,7 +953,7 @@ fn draw_my3_progress_view(
     // Material 3 Expressive Elevated Surface Container
     let card_y = (h * 0.14).clamp(58.0, 88.0);
     let card_h = (h - card_y - 20.0).clamp(218.0, 326.0);
-    ui.rounded(content_x, card_y, content_w, card_h, 10.0, my3_surface());
+    ui.rounded(content_x, card_y, content_w, card_h, 10.0, nex_secondary());
     ui.stroke_rounded(content_x, card_y, content_w, card_h, 10.0, 2.0, my3_border());
 
     let inner_x = content_x + 18.0;
@@ -952,11 +970,11 @@ fn draw_my3_progress_view(
             badge_sz + halo_pad * 2.0,
             badge_sz + halo_pad * 2.0,
             10.0,
-            color::with_alpha(my3_accent(), 0.12 + 0.10 * pulse),
+            color::with_alpha(nex_primary(), 0.12 + 0.10 * pulse),
         );
     }
     ui.rounded(inner_x, head_y, badge_sz, badge_sz, 8.0, my3_accent_soft());
-    ui.stroke_rounded(inner_x, head_y, badge_sz, badge_sz, 8.0, 2.0, my3_accent());
+    ui.stroke_rounded(inner_x, head_y, badge_sz, badge_sz, 8.0, 2.0, nex_primary());
     let header_icon = if paused {
         Icon::Pause
     } else if clamped >= 0.99 {
@@ -969,13 +987,13 @@ fn draw_my3_progress_view(
         inner_x + 11.0,
         head_y + 11.0,
         22.0,
-        my3_accent(),
+        nex_primary(),
     );
 
     let pct_str = format!("{:.0}%", clamped * 100.0);
     let pct_pill_w = (ui.measure(Face::SemiBold, 13.0, &pct_str) + 20.0).max(54.0);
     let pct_pill_x = inner_x + inner_w - pct_pill_w;
-    ui.rounded(pct_pill_x, head_y, pct_pill_w, 26.0, 7.0, my3_accent());
+    ui.rounded(pct_pill_x, head_y, pct_pill_w, 26.0, 7.0, nex_primary());
     ui.centered_fit(
         Face::SemiBold,
         12.5,
@@ -1018,7 +1036,7 @@ fn draw_my3_progress_view(
         step_badge_w,
         22.0,
         6.0,
-        my3_surface_high(),
+        nex_secondary(),
     );
     ui.stroke_rounded(
         title_x,
@@ -1027,13 +1045,13 @@ fn draw_my3_progress_view(
         22.0,
         6.0,
         2.0,
-        my3_accent(),
+        nex_primary(),
     );
     ui.centered_fit(
         Face::SemiBold,
         11.2,
         [title_x + 4.0, head_y + 25.0, step_badge_w - 8.0, 22.0],
-        my3_accent(),
+        nex_primary(),
         &step_badge,
     );
 
@@ -1060,14 +1078,14 @@ fn draw_my3_progress_view(
     // 3. Telemetry Sub-Card (Active Stage + Transfer Speed & ETA)
     let telem_y = bar_y + 22.0;
     let telem_h = 34.0;
-    ui.rounded(inner_x, telem_y, inner_w, telem_h, 8.0, my3_card_bg());
-    ui.stroke_rounded(inner_x, telem_y, inner_w, telem_h, 8.0, 2.0, my3_card_border());
+    ui.rounded(inner_x, telem_y, inner_w, telem_h, 8.0, nex_card());
+    ui.stroke_rounded(inner_x, telem_y, inner_w, telem_h, 8.0, 2.0, nex_border());
     ui.icon(
         if paused { Icon::Pause } else { Icon::Terminal },
         inner_x + 10.0,
         telem_y + 8.0,
         14.0,
-        my3_accent(),
+        nex_primary(),
     );
     let metrics_line = format!("{speed_label}  •  {eta_label}");
     let metrics_w = ui.measure(Face::Medium, 12.0, &metrics_line);
@@ -1091,7 +1109,7 @@ fn draw_my3_progress_view(
         12.0,
         inner_x + inner_w - metrics_w - 10.0,
         telem_y + 6.0,
-        my3_accent(),
+        nex_primary(),
         &metrics_line,
     );
 
@@ -1109,14 +1127,14 @@ fn draw_my3_progress_view(
             let bg = if active {
                 my3_accent_soft()
             } else if done {
-                my3_surface_high()
+                nex_secondary()
             } else {
-                my3_card_bg()
+                nex_card()
             };
             let border_col = if active || done {
-                my3_accent()
+                nex_primary()
             } else {
-                my3_card_border()
+                nex_border()
             };
             ui.rounded(px, step_y, pill_w, pill_h, 8.0, bg);
             ui.stroke_rounded(px, step_y, pill_w, pill_h, 8.0, 2.0, border_col);
@@ -1139,7 +1157,7 @@ fn draw_my3_progress_view(
                 my3_muted()
             };
             let ic_col = if active || done {
-                my3_accent()
+                nex_primary()
             } else {
                 my3_muted()
             };
@@ -1155,7 +1173,7 @@ fn draw_my3_progress_view(
                     sub_w,
                     2.0,
                     1.0,
-                    my3_accent(),
+                    nex_primary(),
                 );
             }
         }
@@ -1171,13 +1189,13 @@ fn draw_my3_progress_view(
 
     let pause_rect = [pause_x, btn_y, pause_w, btn_h];
     ui.rounded(pause_rect[0], pause_rect[1], pause_rect[2], pause_rect[3], 8.0, my3_pause_bg());
-    ui.stroke_rounded(pause_rect[0], pause_rect[1], pause_rect[2], pause_rect[3], 8.0, 2.0, my3_accent());
+    ui.stroke_rounded(pause_rect[0], pause_rect[1], pause_rect[2], pause_rect[3], 8.0, 2.0, nex_primary());
     ui.icon(
         if paused { Icon::Play } else { Icon::Pause },
         pause_rect[0] + 14.0,
         pause_rect[1] + 14.0,
         16.0,
-        my3_accent(),
+        nex_primary(),
     );
     ui.text(
         Face::SemiBold,
@@ -1344,6 +1362,16 @@ impl Launcher {
         let (w, h) = (ui.w, ui.h);
         let active_th = horizon_client::ui_theme::active_theme();
         ui.draw_theme_background(0.0, 0.0, w, h, &active_th);
+        // The account's picture covers the whole window, behind every panel.
+        // A scrim keeps the text and the panels readable over it, a little
+        // heavier down the rail and along the top bar.
+        if let Some((iw, ih, rgba)) = nex_backdrop() {
+            ui.image("nex-backdrop", *iw, *ih, rgba, 0.0, 0.0, w, h);
+            let scrim = color::with_alpha(color::hex(0x05070A, 255), 0.60);
+            ui.fill(0.0, 0.0, w, h, scrim);
+            ui.fill(0.0, 0.0, 56.0, h, color::with_alpha(color::hex(0x05070A, 255), 0.42));
+            ui.fill(56.0, 0.0, w - 56.0, 54.0, color::with_alpha(color::hex(0x05070A, 255), 0.34));
+        }
 
         // ---- Top bar: the social row, the live status pills, the bell badges and
         // the window buttons, as the start screen design has them ----
@@ -1359,7 +1387,7 @@ impl Launcher {
         let pw = ui.measure(Face::Medium, 11.0, players) + 36.0;
         if bx + pw < w - 220.0 {
             let pill = [bx, bar_y, pw, 28.0];
-            ui.rounded(pill[0], pill[1], pill[2], pill[3], 14.0, color::with_alpha(my3_surface(), 0.92));
+            ui.rounded(pill[0], pill[1], pill[2], pill[3], 14.0, color::with_alpha(nex_secondary(), 0.92));
             ui.stroke_rounded(pill[0], pill[1], pill[2], pill[3], 14.0, 1.0, color::with_alpha(my3_border(), 0.8));
             ui.rounded(pill[0] + 12.0, pill[1] + 11.0, 7.0, 7.0, 3.5, color::hex(0x3EDC74, 255));
             ui.text(Face::Medium, 11.0, pill[0] + 26.0, pill[1] + 8.0, my3_text(), players);
@@ -1452,7 +1480,7 @@ impl Launcher {
             let selected = page == self.catalog.page;
             let rect = [6.0, slot_y, rail_w - 12.0, tile_h];
             if selected {
-                ui.rounded(rect[0], rect[1], rect[2], rect[3], 10.0, my3_accent());
+                ui.rounded(rect[0], rect[1], rect[2], rect[3], 10.0, nex_primary());
             }
             let ink = if selected { my3_on_accent() } else { my3_muted() };
             if page == Page::NexSettings {
@@ -1487,7 +1515,7 @@ impl Launcher {
         if let Some((name, slot_y)) = hovered {
             let label_w = ui.measure(Face::Medium, 11.5, name) + 20.0;
             let (lx, ly) = (rail_w + 8.0, slot_y + 10.0);
-            ui.rounded(lx, ly, label_w, 22.0, 6.0, my3_surface_high());
+            ui.rounded(lx, ly, label_w, 22.0, 6.0, nex_secondary());
             ui.stroke_rounded(lx, ly, label_w, 22.0, 6.0, 1.5, my3_border());
             ui.text(Face::Medium, 11.5, lx + 10.0, ly + 4.0, my3_text(), name);
         }
@@ -1861,7 +1889,7 @@ impl Launcher {
                 if y + 74.0 < top || y > bottom {
                     continue;
                 }
-                ui.rounded(content_x, y, content_w, 74.0, 8.0, my3_card_bg());
+                ui.rounded(content_x, y, content_w, 74.0, 8.0, nex_card());
                 ui.stroke_rounded(
                     content_x,
                     y,
@@ -1869,7 +1897,7 @@ impl Launcher {
                     74.0,
                     8.0,
                     2.0,
-                    if enabled { my3_accent() } else { my3_card_border() },
+                    if enabled { nex_primary() } else { nex_border() },
                 );
 
                 // Project icon: fetched Modrinth PFP if available, else MY3 vector icon badge.
@@ -1892,7 +1920,7 @@ impl Launcher {
                         content_x + 21.0,
                         y + 21.0,
                         22.0,
-                        my3_accent(),
+                        nex_primary(),
                     );
                 }
 
@@ -1926,7 +1954,7 @@ impl Launcher {
                     11.8,
                     content_x + 64.0,
                     y + 50.0,
-                    my3_accent(),
+                    nex_primary(),
                     "Nex Built-in • Tap for details & versions",
                 );
                 if let Some(c) = ui.clip_rect(card_rect) {
@@ -1954,8 +1982,8 @@ impl Launcher {
                 if y + 74.0 < top || y > bottom {
                     continue;
                 }
-                ui.rounded(content_x, y, content_w, 74.0, 8.0, my3_card_bg());
-                ui.stroke_rounded(content_x, y, content_w, 74.0, 8.0, 2.0, my3_card_border());
+                ui.rounded(content_x, y, content_w, 74.0, 8.0, nex_card());
+                ui.stroke_rounded(content_x, y, content_w, 74.0, 8.0, 2.0, nex_border());
 
                 // Project icon: fetched RGBA icon if ready, else MY3 vector icon badge.
                 let drawn_icon = if let Some((iw, ih, rgba)) = self.catalog.icons.get(&p.id) {
@@ -1986,7 +2014,7 @@ impl Launcher {
                         content_x + 21.0,
                         y + 21.0,
                         22.0,
-                        my3_accent(),
+                        nex_primary(),
                     );
                 }
 
@@ -2032,7 +2060,7 @@ impl Launcher {
                     11.8,
                     content_x + 64.0,
                     y + 50.0,
-                    my3_accent(),
+                    nex_primary(),
                     &fitted_meta,
                 );
                 if let Some(c) = ui.clip_rect(card_rect) {
@@ -2046,14 +2074,14 @@ impl Launcher {
                         btn_rect[2],
                         btn_rect[3],
                         19.0,
-                        my3_surface_high(),
+                        nex_secondary(),
                     );
                     ui.icon(
                         Icon::Check,
                         btn_rect[0] + 10.0,
                         btn_rect[1] + 11.0,
                         15.0,
-                        my3_accent(),
+                        nex_primary(),
                     );
                     ui.text(
                         Face::Medium,
@@ -2152,10 +2180,12 @@ impl Launcher {
                 } else {
                     content_w.max(160.0)
                 };
+                let snack_w = max_snack_w.min(460.0);
+                let snack_x = content_x + (content_w - snack_w) * 0.5;
                 ui.m3_snackbar_toast(
-                    content_x,
-                    h - 38.0,
-                    max_snack_w,
+                    snack_x,
+                    62.0,
+                    snack_w,
                     status,
                     self.error.is_some(),
                     self.anim.toast_anim,
@@ -2240,8 +2270,8 @@ impl Launcher {
             let mh = 200.0;
             let mx = (w - mw) * 0.5;
             let my = (h - mh) * 0.5;
-            ui.rounded(mx, my, mw, mh, 10.0, my3_surface());
-            ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, my3_accent());
+            ui.rounded(mx, my, mw, mh, 10.0, nex_secondary());
+            ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, nex_primary());
             ui.text(
                 Face::SemiBold,
                 16.5,
@@ -2324,8 +2354,8 @@ impl Launcher {
             let width = (w - 32.0).min(360.0) * scale_in;
             let x = (w - width) * 0.5;
             let y = (h - 160.0) * 0.5 + (1.0 - modal_t) * 8.0;
-            ui.rounded(x, y, width, 168.0, 10.0, my3_surface());
-            ui.stroke_rounded(x, y, width, 168.0, 10.0, 2.0, my3_accent());
+            ui.rounded(x, y, width, 168.0, 10.0, nex_secondary());
+            ui.stroke_rounded(x, y, width, 168.0, 10.0, 2.0, nex_primary());
             ui.text(
                 Face::SemiBold,
                 20.0,
@@ -2358,7 +2388,7 @@ impl Launcher {
         if let Some(index) = self.focus
             && let Some(([x, y, w, h], _)) = self.targets.get(index)
         {
-            ui.stroke_rounded(*x - 2.0, *y - 2.0, *w + 4.0, *h + 4.0, 9.0, 2.0, my3_accent());
+            ui.stroke_rounded(*x - 2.0, *y - 2.0, *w + 4.0, *h + 4.0, 9.0, 2.0, nex_primary());
             self.cursor = (
                 f64::from((x + w / 2.0) * ui.density),
                 f64::from((y + h / 2.0) * ui.density),
@@ -2395,7 +2425,7 @@ impl Launcher {
                     rad,
                     horizon_client::hud::rgba(255, 255, 255, 38),
                 );
-                ui.stroke_rounded(sx, sy, sw, sh, rad, 2.0, my3_accent());
+                ui.stroke_rounded(sx, sy, sw, sh, rad, 2.0, nex_primary());
             }
         }
         if !self.mouse_down
@@ -2430,7 +2460,7 @@ impl Launcher {
                 *h + expand * 2.0,
                 rad + expand * 0.6,
                 2.0,
-                color::with_alpha(my3_accent(), 0.78 * fade),
+                color::with_alpha(nex_primary(), 0.78 * fade),
             );
         }
         crate::documents::draw_ui(&mut ui);
@@ -2566,20 +2596,20 @@ impl Launcher {
         // Row 2: Live `horizon-port-pack` Diagnostic & Coverage Card
         let diag_y = 138.0 + slide_y;
         let diag_h = 104.0;
-        ui.rounded(content_x, diag_y, content_w, diag_h, 8.0, my3_surface());
-        ui.stroke_rounded(content_x, diag_y, content_w, diag_h, 8.0, 2.0, my3_accent());
+        ui.rounded(content_x, diag_y, content_w, diag_h, 8.0, nex_secondary());
+        ui.stroke_rounded(content_x, diag_y, content_w, diag_h, 8.0, 2.0, nex_primary());
 
         if let Some(ref res) = self.catalog.last_port_result {
             let verdict_str = format!("{} • {}", res.loader.to_uppercase(), res.verdict.label());
             let vw = (ui.measure(Face::SemiBold, 11.0, &verdict_str) + 18.0).clamp(76.0, 174.0);
             let vx = content_x + content_w - vw - 12.0;
             ui.rounded(vx, diag_y + 10.0, vw, 24.0, 6.0, my3_accent_soft());
-            ui.stroke_rounded(vx, diag_y + 10.0, vw, 24.0, 6.0, 2.0, my3_accent());
+            ui.stroke_rounded(vx, diag_y + 10.0, vw, 24.0, 6.0, 2.0, nex_primary());
             ui.centered_fit(
                 Face::SemiBold,
                 11.0,
                 [vx + 4.0, diag_y + 10.0, vw - 8.0, 24.0],
-                my3_accent(),
+                nex_primary(),
                 &verdict_str,
             );
 
@@ -2606,8 +2636,8 @@ impl Launcher {
             let chip_y = diag_y + 52.0;
             for (idx, m_lbl) in metrics.iter().enumerate() {
                 let cx = content_x + 14.0 + idx as f32 * (chip_w + chip_gap);
-                ui.rounded(cx, chip_y, chip_w, 24.0, 6.0, my3_card_bg());
-                ui.stroke_rounded(cx, chip_y, chip_w, 24.0, 6.0, 2.0, my3_card_border());
+                ui.rounded(cx, chip_y, chip_w, 24.0, 6.0, nex_card());
+                ui.stroke_rounded(cx, chip_y, chip_w, 24.0, 6.0, 2.0, nex_border());
                 ui.centered_fit(
                     Face::Medium,
                     11.0,
@@ -2627,7 +2657,7 @@ impl Launcher {
             ui.text(Face::Mono, 11.2, content_x + 14.0, diag_y + 80.0, my3_text(), &fit_log);
         } else {
             ui.rounded(content_x + 14.0, diag_y + 12.0, 38.0, 38.0, 10.0, my3_accent_soft());
-            ui.icon(Icon::Terminal, content_x + 23.0, diag_y + 21.0, 20.0, my3_accent());
+            ui.icon(Icon::Terminal, content_x + 23.0, diag_y + 21.0, 20.0, nex_primary());
             ui.text(
                 Face::SemiBold,
                 14.5,
@@ -2647,7 +2677,7 @@ impl Launcher {
                     10.5,
                     content_x + 14.0,
                     diag_y + 54.0 + i as f32 * 18.0,
-                    my3_accent(),
+                    nex_primary(),
                     &fit_l,
                 );
             }
@@ -2686,10 +2716,10 @@ impl Launcher {
             if y + card_h < list_top || y > list_bottom {
                 continue;
             }
-            ui.rounded(content_x, y, content_w, card_h, 8.0, my3_card_bg());
-            ui.stroke_rounded(content_x, y, content_w, card_h, 8.0, 2.0, my3_card_border());
+            ui.rounded(content_x, y, content_w, card_h, 8.0, nex_card());
+            ui.stroke_rounded(content_x, y, content_w, card_h, 8.0, 2.0, nex_border());
             ui.rounded(content_x + 10.0, y + 8.0, 36.0, 36.0, 9.0, my3_accent_soft());
-            ui.icon(Icon::Mods, content_x + 19.0, y + 17.0, 18.0, my3_accent());
+            ui.icon(Icon::Mods, content_x + 19.0, y + 17.0, 18.0, nex_primary());
 
             let max_tw = (content_w - 190.0).max(70.0);
             let fit_t = ui.fit_text(Face::SemiBold, 13.8, &item.title, max_tw);
@@ -2868,7 +2898,7 @@ impl Launcher {
             if filtered.is_empty() {
                 self.list_view = None;
                 let card_h = (bottom - top - 8.0).clamp(110.0, 176.0);
-                ui.rounded(content_x, top, content_w, card_h, 10.0, my3_surface());
+                ui.rounded(content_x, top, content_w, card_h, 10.0, nex_secondary());
                 ui.stroke_rounded(content_x, top, content_w, card_h, 10.0, 2.0, my3_border());
                 ui.rounded(
                     content_x + 20.0,
@@ -2883,7 +2913,7 @@ impl Launcher {
                     content_x + 30.0,
                     top + 28.0,
                     22.0,
-                    my3_accent(),
+                    nex_primary(),
                 );
                 ui.text(
                     Face::SemiBold,
@@ -2961,7 +2991,7 @@ impl Launcher {
                 if y + card_h < top || y > bottom {
                     continue;
                 }
-                ui.rounded(content_x, y, content_w, card_h, 8.0, my3_card_bg());
+                ui.rounded(content_x, y, content_w, card_h, 8.0, nex_card());
                 ui.stroke_rounded(
                     content_x,
                     y,
@@ -2970,9 +3000,9 @@ impl Launcher {
                     8.0,
                     2.0,
                     if item.enabled {
-                        my3_accent()
+                        nex_primary()
                     } else {
-                        my3_card_border()
+                        nex_border()
                     },
                 );
 
@@ -3027,7 +3057,7 @@ impl Launcher {
                         if item.enabled {
                             my3_accent_soft()
                         } else {
-                            my3_surface_high()
+                            nex_secondary()
                         },
                     );
                     ui.icon(
@@ -3036,7 +3066,7 @@ impl Launcher {
                         y + 20.0,
                         22.0,
                         if item.enabled {
-                            my3_accent()
+                            nex_primary()
                         } else {
                             my3_muted()
                         },
@@ -3067,7 +3097,7 @@ impl Launcher {
                     if item.enabled {
                         my3_accent_soft()
                     } else {
-                        my3_surface_high()
+                        nex_secondary()
                     },
                 );
                 ui.centered_fit(
@@ -3075,7 +3105,7 @@ impl Launcher {
                     11.0,
                     [badge_x, y + 10.0, status_w + 6.0, 20.0],
                     if item.enabled {
-                        my3_accent()
+                        nex_primary()
                     } else {
                         my3_muted()
                     },
@@ -3187,7 +3217,7 @@ impl Launcher {
         // Clickable Breadcrumb Bar between Up button and Right CTAs
         let bc_x = content_x + 128.0;
         let bc_w = (content_x + content_w - right_cta_w - 8.0 - bc_x).max(60.0);
-        ui.rounded(bc_x, nav_y, bc_w, nav_h, 8.0, my3_surface());
+        ui.rounded(bc_x, nav_y, bc_w, nav_h, 8.0, nex_secondary());
         ui.stroke_rounded(bc_x, nav_y, bc_w, nav_h, 8.0, 2.0, my3_border());
         let mut cur_bx = bc_x + 6.0;
         let root_lbl = format!("P{}", self.catalog.config.profile + 1);
@@ -3202,10 +3232,10 @@ impl Launcher {
             if self.catalog.fm_current_dir.is_empty() {
                 my3_accent_soft()
             } else {
-                my3_surface_high()
+                nex_secondary()
             },
         );
-        ui.centered_fit(Face::SemiBold, 11.8, root_br, my3_accent(), &root_lbl);
+        ui.centered_fit(Face::SemiBold, 11.8, root_br, nex_primary(), &root_lbl);
         self.targets.push((root_br, Action::FmBreadcrumb(0)));
         cur_bx += root_bw + 4.0;
 
@@ -3236,7 +3266,7 @@ impl Launcher {
                     if is_last {
                         my3_accent_soft()
                     } else {
-                        my3_surface_high()
+                        nex_secondary()
                     },
                 );
                 ui.centered_fit(
@@ -3328,14 +3358,14 @@ impl Launcher {
         if self.catalog.fm_entries.is_empty() {
             self.list_view = None;
             let empty_h = (bottom - top - 8.0).clamp(96.0, 152.0);
-            ui.rounded(content_x, top, content_w, empty_h, 10.0, my3_surface());
+            ui.rounded(content_x, top, content_w, empty_h, 10.0, nex_secondary());
             ui.stroke_rounded(content_x, top, content_w, empty_h, 10.0, 2.0, my3_border());
             ui.icon(
                 Icon::Folder,
                 content_x + 20.0,
                 top + 20.0,
                 24.0,
-                my3_accent(),
+                nex_primary(),
             );
             ui.text(
                 Face::SemiBold,
@@ -3407,7 +3437,7 @@ impl Launcher {
                 if selected {
                     my3_nav_active()
                 } else {
-                    my3_card_bg()
+                    nex_card()
                 },
             );
             ui.stroke_rounded(
@@ -3418,9 +3448,9 @@ impl Launcher {
                 8.0,
                 2.0,
                 if selected {
-                    my3_accent()
+                    nex_primary()
                 } else {
-                    my3_card_border()
+                    nex_border()
                 },
             );
 
@@ -3430,12 +3460,12 @@ impl Launcher {
             }
 
             let (entry_icon, type_tag, tag_col) = if entry.is_dir {
-                (Icon::Folder, "DIR", my3_accent())
+                (Icon::Folder, "DIR", nex_primary())
             } else if entry.name.ends_with(".hmod")
                 || entry.name.ends_with(".jar")
                 || entry.name.ends_with(".mod.json")
             {
-                (Icon::Mods, "MOD", my3_accent())
+                (Icon::Mods, "MOD", nex_primary())
             } else if entry.name.ends_with(".hshader") {
                 (Icon::Shaders, "SHD", mc_diamond_accent())
             } else if entry.name.ends_with(".zip") {
@@ -3452,7 +3482,7 @@ impl Launcher {
                 if entry.is_dir {
                     my3_accent_soft()
                 } else {
-                    my3_surface_high()
+                    nex_secondary()
                 },
             );
             ui.icon(
@@ -3478,7 +3508,7 @@ impl Launcher {
             );
             let bx = tx + name_w + 6.0;
             if bx + badge_w <= tx + max_tw {
-                ui.rounded(bx, y + 8.0, badge_w, 18.0, 4.0, my3_surface_high());
+                ui.rounded(bx, y + 8.0, badge_w, 18.0, 4.0, nex_secondary());
                 ui.stroke_rounded(bx, y + 8.0, badge_w, 18.0, 4.0, 1.5, tag_col);
                 ui.centered_fit(Face::SemiBold, 9.5, [bx, y + 8.0, badge_w, 18.0], tag_col, type_tag);
             }
@@ -3570,7 +3600,7 @@ impl Launcher {
                 let mh = 204.0;
                 let mx = (w - mw) * 0.5;
                 let my = (h - mh) * 0.5;
-                ui.rounded(mx, my, mw, mh, 10.0, my3_surface());
+                ui.rounded(mx, my, mw, mh, 10.0, nex_secondary());
                 ui.stroke_rounded(
                     mx,
                     my,
@@ -3607,7 +3637,7 @@ impl Launcher {
                     mx + 20.0,
                     my + 54.0,
                     mw - 40.0,
-                    my3_accent(),
+                    nex_primary(),
                     &preview_names,
                 );
                 ui.hint_line(
@@ -3643,8 +3673,8 @@ impl Launcher {
                 if let Some(ime_y) = ime_top_dp {
                     my = my.min((ime_y - mh - 8.0).max(6.0));
                 }
-                ui.rounded(mx, my, mw, mh, 10.0, my3_surface());
-                ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, my3_accent());
+                ui.rounded(mx, my, mw, mh, 10.0, nex_secondary());
+                ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, nex_primary());
                 ui.text(
                     Face::SemiBold,
                     18.0,
@@ -3697,8 +3727,8 @@ impl Launcher {
                 if let Some(ime_y) = ime_top_dp {
                     my = my.min((ime_y - mh - 8.0).max(6.0));
                 }
-                ui.rounded(mx, my, mw, mh, 10.0, my3_surface());
-                ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, my3_accent());
+                ui.rounded(mx, my, mw, mh, 10.0, nex_secondary());
+                ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, nex_primary());
                 ui.text(
                     Face::SemiBold,
                     18.0,
@@ -3753,8 +3783,8 @@ impl Launcher {
                 let mh = (h - 28.0).min(368.0);
                 let mx = (w - mw) * 0.5;
                 let my = (h - mh) * 0.5;
-                ui.rounded(mx, my, mw, mh, 10.0, my3_surface());
-                ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, my3_accent());
+                ui.rounded(mx, my, mw, mh, 10.0, nex_secondary());
+                ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, nex_primary());
                 ui.text_clipped(
                     Face::SemiBold,
                     17.5,
@@ -3769,7 +3799,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     close_r,
-                    my3_surface_high(),
+                    nex_secondary(),
                     Icon::Close,
                     Action::FmCloseModal,
                 );
@@ -3787,8 +3817,8 @@ impl Launcher {
 
                 let box_y = my + 78.0;
                 let box_h = (mh - 144.0).max(60.0);
-                ui.rounded(mx + 18.0, box_y, mw - 36.0, box_h, 8.0, my3_card_bg());
-                ui.stroke_rounded(mx + 18.0, box_y, mw - 36.0, box_h, 8.0, 2.0, my3_card_border());
+                ui.rounded(mx + 18.0, box_y, mw - 36.0, box_h, 8.0, nex_card());
+                ui.stroke_rounded(mx + 18.0, box_y, mw - 36.0, box_h, 8.0, 2.0, nex_border());
                 ui.set_clip(Some([mx + 22.0, box_y + 4.0, mw - 44.0, box_h - 8.0]));
                 for (i, line) in details.preview_lines.iter().enumerate() {
                     let ly = box_y + 8.0 + i as f32 * 18.0;
@@ -3913,8 +3943,8 @@ impl Launcher {
         let mx = (w - mw) * 0.5;
         let my = (h - mh) * 0.5 + slide_y;
 
-        ui.rounded(mx, my, mw, mh, 10.0, my3_surface());
-        ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, my3_accent());
+        ui.rounded(mx, my, mw, mh, 10.0, nex_secondary());
+        ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, nex_primary());
 
         // Header with Obsidian & Emerald/Diamond Icon Badge
         let head_y = my + 18.0;
@@ -3934,14 +3964,14 @@ impl Launcher {
             icon_box_r[3],
             8.0,
             2.0,
-            my3_accent(),
+            nex_primary(),
         );
         ui.icon(
             Icon::HorizonLogo,
             mx + 32.0,
             head_y + 12.0,
             22.0,
-            my3_accent(),
+            nex_primary(),
         );
 
         let title_x = mx + 76.0;
@@ -3979,7 +4009,7 @@ impl Launcher {
         let box_y = head_y + 56.0;
         let box_h = (mh - 168.0).max(110.0);
         let box_w = mw - 40.0;
-        ui.rounded(mx + 20.0, box_y, box_w, box_h, 8.0, my3_card_bg());
+        ui.rounded(mx + 20.0, box_y, box_w, box_h, 8.0, nex_card());
         ui.stroke_rounded(mx + 20.0, box_y, box_w, box_h, 8.0, 2.0, my3_border());
 
         ui.text(
@@ -3987,7 +4017,7 @@ impl Launcher {
             13.5,
             mx + 32.0,
             box_y + 12.0,
-            my3_accent(),
+            nex_primary(),
             "What's New in this release:",
         );
 
@@ -4041,7 +4071,7 @@ impl Launcher {
                     track_r[2],
                     track_r[3],
                     5.0,
-                    my3_card_bg(),
+                    nex_card(),
                 );
                 ui.stroke_rounded(
                     track_r[0],
@@ -4059,7 +4089,7 @@ impl Launcher {
                     fill_w,
                     track_r[3],
                     5.0,
-                    my3_accent(),
+                    nex_primary(),
                 );
                 let prog_lbl = format!(
                     "Downloading: {:.1} / {:.1} MiB ({:.0}%)",
@@ -4082,7 +4112,7 @@ impl Launcher {
                     12.2,
                     mx + 20.0,
                     status_y - 16.0,
-                    my3_accent(),
+                    nex_primary(),
                     "Download complete. Ready to install.",
                 );
             }
@@ -4180,8 +4210,8 @@ impl Launcher {
         let mx = (w - mw) * 0.5;
         let my = (h - mh) * 0.5;
 
-        ui.rounded(mx, my, mw, mh, 10.0, my3_surface());
-        ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, my3_accent());
+        ui.rounded(mx, my, mw, mh, 10.0, nex_secondary());
+        ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, nex_primary());
 
         // Modal Top Header (PFP + Title + Author/Downloads + >=44dp Close Button)
         let icon_drawn = if let Some((iw, ih, rgba)) = self.catalog.icons.get(&modal.project.id) {
@@ -4200,13 +4230,13 @@ impl Launcher {
         };
         if !icon_drawn {
             ui.rounded(mx + 18.0, my + 14.0, 52.0, 52.0, 8.0, my3_accent_soft());
-            ui.stroke_rounded(mx + 18.0, my + 14.0, 52.0, 52.0, 8.0, 2.0, my3_accent());
+            ui.stroke_rounded(mx + 18.0, my + 14.0, 52.0, 52.0, 8.0, 2.0, nex_primary());
             ui.icon(
                 page_icon(self.catalog.page),
                 mx + 32.0,
                 my + 28.0,
                 24.0,
-                my3_accent(),
+                nex_primary(),
             );
         }
 
@@ -4215,7 +4245,7 @@ impl Launcher {
             ui,
             &mut self.targets,
             close_rect,
-            my3_surface_high(),
+            nex_secondary(),
             Icon::Close,
             Action::CloseProjectModal,
         );
@@ -4290,7 +4320,7 @@ impl Launcher {
                 14.0,
                 inner_x,
                 cy,
-                my3_accent(),
+                nex_primary(),
                 "About Project",
             );
         }
@@ -4311,7 +4341,7 @@ impl Launcher {
                     14.5,
                     inner_x,
                     cy,
-                    my3_accent(),
+                    nex_primary(),
                     "Screenshots",
                 );
             }
@@ -4323,8 +4353,8 @@ impl Launcher {
             if cy + card_h >= body_top && cy <= body_bottom {
                 for (idx, (caption, sw, sh, rgba)) in modal.screenshots.iter().take(3).enumerate() {
                     let sx = inner_x + idx as f32 * (card_w + gap);
-                    ui.rounded(sx, cy, card_w, card_h, 8.0, my3_card_bg());
-                    ui.stroke_rounded(sx, cy, card_w, card_h, 8.0, 2.0, my3_card_border());
+                    ui.rounded(sx, cy, card_w, card_h, 8.0, nex_card());
+                    ui.stroke_rounded(sx, cy, card_w, card_h, 8.0, 2.0, nex_border());
                     let key = format!("shot:{}:{idx}", modal.project.id);
                     let _ = ui.image(
                         &key,
@@ -4357,7 +4387,7 @@ impl Launcher {
                 14.5,
                 inner_x,
                 cy,
-                my3_accent(),
+                nex_primary(),
                 "Available Versions",
             );
         }
@@ -4377,7 +4407,7 @@ impl Launcher {
                     if selected {
                         my3_accent_soft()
                     } else {
-                        my3_card_bg()
+                        nex_card()
                     },
                 );
                 ui.stroke_rounded(
@@ -4388,9 +4418,9 @@ impl Launcher {
                     8.0,
                     2.0,
                     if selected {
-                        my3_accent()
+                        nex_primary()
                     } else {
-                        my3_card_border()
+                        nex_border()
                     },
                 );
                 let ver_title = format!(
@@ -4470,13 +4500,13 @@ impl Launcher {
             22.0,
             horizon_client::hud::rgba(0, 0, 0, 175),
         );
-        ui.rounded(mx, my, mw, mh, 10.0, my3_surface());
-        ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, my3_accent());
+        ui.rounded(mx, my, mw, mh, 10.0, nex_secondary());
+        ui.stroke_rounded(mx, my, mw, mh, 10.0, 2.0, nex_primary());
 
         // Header icon & title
         ui.rounded(mx + 18.0, my + 14.0, 38.0, 38.0, 8.0, my3_accent_soft());
-        ui.stroke_rounded(mx + 18.0, my + 14.0, 38.0, 38.0, 8.0, 2.0, my3_accent());
-        ui.icon(Icon::Terminal, mx + 28.0, my + 24.0, 18.0, my3_accent());
+        ui.stroke_rounded(mx + 18.0, my + 14.0, 38.0, 38.0, 8.0, 2.0, nex_primary());
+        ui.icon(Icon::Terminal, mx + 28.0, my + 24.0, 18.0, nex_primary());
         ui.text(
             Face::SemiBold,
             17.5,
@@ -4560,8 +4590,8 @@ impl Launcher {
         .enumerate()
         {
             let _ = r_idx;
-            ui.rounded(x_off, y_pos, half_w, 48.0, 8.0, my3_card_bg());
-            ui.stroke_rounded(x_off, y_pos, half_w, 48.0, 8.0, 2.0, my3_card_border());
+            ui.rounded(x_off, y_pos, half_w, 48.0, 8.0, nex_card());
+            ui.stroke_rounded(x_off, y_pos, half_w, 48.0, 8.0, 2.0, nex_border());
             ui.text_clipped(
                 Face::SemiBold,
                 10.8,
@@ -4585,8 +4615,8 @@ impl Launcher {
         // Summary & Error Log Box
         let log_y = card2_y + 56.0;
         let log_h = (mh - (log_y - my) - 66.0).max(58.0);
-        ui.rounded(gx, log_y, gw, log_h, 8.0, my3_card_bg());
-        ui.stroke_rounded(gx, log_y, gw, log_h, 8.0, 2.0, my3_card_border());
+        ui.rounded(gx, log_y, gw, log_h, 8.0, nex_card());
+        ui.stroke_rounded(gx, log_y, gw, log_h, 8.0, 2.0, nex_border());
 
         let summary_str = crate::diagnostics::summary(&self.home);
         let err_str = std::fs::read_to_string(self.home.join("android-error.txt"))
@@ -4601,7 +4631,7 @@ impl Launcher {
             11.2,
             gx + 12.0,
             log_y + 6.0,
-            my3_accent(),
+            nex_primary(),
             "DIAGNOSTICS SUMMARY & LAST HANDLED ERROR",
         );
         let fit_sum = ui.fit_text(Face::Regular, 11.8, &summary_str, gw - 24.0);
@@ -4738,8 +4768,8 @@ impl Launcher {
                 let cy = grid_top + row as f32 * (card_h + gap_y);
                 let rect = [cx, cy, card_w, card_h];
 
-                ui.rounded(cx, cy, card_w, card_h, 8.0, my3_card_bg());
-                ui.stroke_rounded(cx, cy, card_w, card_h, 8.0, 2.0, my3_card_border());
+                ui.rounded(cx, cy, card_w, card_h, 8.0, nex_card());
+                ui.stroke_rounded(cx, cy, card_w, card_h, 8.0, 2.0, nex_border());
 
                 // Left vector icon + vertical divider line matching 45062.jpg
                 let icon_size = 20.0;
@@ -4748,7 +4778,7 @@ impl Launcher {
                     cx + 20.0,
                     cy + (card_h - icon_size) * 0.5,
                     icon_size,
-                    my3_accent(),
+                    nex_primary(),
                 );
                 ui.rounded(
                     cx + 54.0,
@@ -5421,7 +5451,7 @@ impl Launcher {
                     12.5,
                     content_x,
                     cy,
-                    my3_accent(),
+                    nex_primary(),
                     "PRESET THEMES",
                 );
                 cy += 22.0;
@@ -5457,7 +5487,7 @@ impl Launcher {
                             if active {
                                 my3_nav_active()
                             } else {
-                                my3_card_bg()
+                                nex_card()
                             },
                         );
                         ui.stroke_rounded(
@@ -5468,9 +5498,9 @@ impl Launcher {
                             12.0,
                             if active { 1.8 } else { 1.0 },
                             if active {
-                                my3_accent()
+                                nex_primary()
                             } else {
-                                my3_card_border()
+                                nex_border()
                             },
                         );
                         let (p_bg, _, p_acc, _, _, _, _) = preset.palette_rgb();
@@ -5524,13 +5554,13 @@ impl Launcher {
                     12.5,
                     content_x,
                     cy,
-                    my3_accent(),
+                    nex_primary(),
                     "CUSTOM ACCENT COLOR",
                 );
                 cy += 22.0;
                 if cy + 52.0 >= list_top && cy <= list_bottom {
-                    ui.rounded(content_x, cy, content_w, 50.0, 12.0, my3_card_bg());
-                    ui.stroke_rounded(content_x, cy, content_w, 50.0, 8.0, 2.0, my3_card_border());
+                    ui.rounded(content_x, cy, content_w, 50.0, 12.0, nex_card());
+                    ui.stroke_rounded(content_x, cy, content_w, 50.0, 8.0, 2.0, nex_border());
                     let sw_size = 30.0;
                     let sw_gap = 8.0;
                     for (i, (rgb, hex_str, _name)) in THEME_ACCENT_SWATCHES.into_iter().enumerate()
@@ -5582,13 +5612,13 @@ impl Launcher {
                     12.5,
                     content_x,
                     cy,
-                    my3_accent(),
+                    nex_primary(),
                     "CUSTOM SOLID BACKGROUND & SURFACE COLORS",
                 );
                 cy += 22.0;
                 if cy + 52.0 >= list_top && cy <= list_bottom {
-                    ui.rounded(content_x, cy, content_w, 50.0, 12.0, my3_card_bg());
-                    ui.stroke_rounded(content_x, cy, content_w, 50.0, 8.0, 2.0, my3_card_border());
+                    ui.rounded(content_x, cy, content_w, 50.0, 12.0, nex_card());
+                    ui.stroke_rounded(content_x, cy, content_w, 50.0, 8.0, 2.0, nex_border());
                     let bg_swatches = if resolved.is_light {
                         THEME_BG_SWATCHES_LIGHT
                     } else {
@@ -5611,7 +5641,7 @@ impl Launcher {
                             sr[3],
                             15.0,
                             if is_sel { 2.0 } else { 1.0 },
-                            if is_sel { my3_accent() } else { my3_border() },
+                            if is_sel { nex_primary() } else { my3_border() },
                         );
                         if let Some(c) = ui.clip_rect(sr) {
                             self.targets.push((c, Action::SelectBgSwatch(rgb)));
@@ -5658,7 +5688,7 @@ impl Launcher {
                     12.5,
                     content_x,
                     cy,
-                    my3_accent(),
+                    nex_primary(),
                     "CUSTOM GRADIENT DIRECTION & COLOR STOPS",
                 );
                 cy += 22.0;
@@ -5681,8 +5711,8 @@ impl Launcher {
                 cy += 44.0;
 
                 if cy + 54.0 >= list_top && cy <= list_bottom {
-                    ui.rounded(content_x, cy, content_w, 50.0, 12.0, my3_card_bg());
-                    ui.stroke_rounded(content_x, cy, content_w, 50.0, 8.0, 2.0, my3_card_border());
+                    ui.rounded(content_x, cy, content_w, 50.0, 12.0, nex_card());
+                    ui.stroke_rounded(content_x, cy, content_w, 50.0, 8.0, 2.0, nex_border());
                     let stop_w = ((content_w - 36.0) / 3.0).max(80.0);
                     for (i, (lbl, hex_val, field_name)) in [
                         (
@@ -6087,9 +6117,9 @@ impl Launcher {
                             66.0,
                             18.0,
                             if selected {
-                                my3_surface()
+                                nex_secondary()
                             } else {
-                                my3_card_bg()
+                                nex_card()
                             },
                         );
                         ui.stroke_rounded(
@@ -6100,13 +6130,13 @@ impl Launcher {
                             10.0,
                             2.0,
                             if selected {
-                                my3_accent()
+                                nex_primary()
                             } else {
-                                my3_card_border()
+                                nex_border()
                             },
                         );
                         if selected {
-                            ui.rounded(rx + 4.0, picker_y + 12.0, 4.0, 42.0, 2.0, my3_accent());
+                            ui.rounded(rx + 4.0, picker_y + 12.0, 4.0, 42.0, 2.0, nex_primary());
                         }
                         let rad_x = rx + 16.0;
                         let rad_y = picker_y + 23.0;
@@ -6117,10 +6147,10 @@ impl Launcher {
                             20.0,
                             10.0,
                             1.8,
-                            if selected { my3_accent() } else { my3_muted() },
+                            if selected { nex_primary() } else { my3_muted() },
                         );
                         if selected {
-                            ui.rounded(rad_x + 5.0, rad_y + 5.0, 10.0, 10.0, 5.0, my3_accent());
+                            ui.rounded(rad_x + 5.0, rad_y + 5.0, 10.0, 10.0, 5.0, nex_primary());
                         }
                         let chip_w = 78.0;
                         let chip_x = rx + half_w - chip_w - 10.0;
@@ -6133,14 +6163,14 @@ impl Launcher {
                             if selected {
                                 my3_accent_soft()
                             } else {
-                                my3_surface_high()
+                                nex_secondary()
                             },
                         );
                         ui.centered_fit(
                             Face::SemiBold,
                             11.0,
                             [chip_x + 4.0, picker_y + 10.0, chip_w - 8.0, 22.0],
-                            if selected { my3_accent() } else { my3_muted() },
+                            if selected { nex_primary() } else { my3_muted() },
                             if selected { "ACTIVE" } else { badge },
                         );
                         let text_x = rx + 44.0;
@@ -6171,8 +6201,8 @@ impl Launcher {
                 let wb_y = list_top + 74.0 - self.catalog.scroll;
                 let wb_h = 114.0;
                 if wb_y + wb_h >= list_top && wb_y <= list_bottom {
-                    ui.rounded(content_x, wb_y, content_w, wb_h, 10.0, my3_surface());
-                    ui.stroke_rounded(content_x, wb_y, content_w, wb_h, 10.0, 2.0, my3_accent());
+                    ui.rounded(content_x, wb_y, content_w, wb_h, 10.0, nex_secondary());
+                    ui.stroke_rounded(content_x, wb_y, content_w, wb_h, 10.0, 2.0, nex_primary());
                     ui.rounded(
                         content_x + 14.0,
                         wb_y + 12.0,
@@ -6186,7 +6216,7 @@ impl Launcher {
                         content_x + 25.0,
                         wb_y + 23.0,
                         20.0,
-                        my3_accent(),
+                        nex_primary(),
                     );
                     let studio_hdr = format!(
                         "{} Studio  •  Active Preset: {}",
@@ -6228,7 +6258,7 @@ impl Launcher {
                         10.8,
                         content_x + 66.0,
                         wb_y + 47.0,
-                        my3_accent(),
+                        nex_primary(),
                         &fitted_desc,
                     );
 
@@ -6459,7 +6489,7 @@ impl Launcher {
 
                 // 1. Active Account Obsidian Status Banner
                 let banner_h = 74.0;
-                ui.rounded(content_x, cur_y, content_w, banner_h, 8.0, my3_surface());
+                ui.rounded(content_x, cur_y, content_w, banner_h, 8.0, nex_secondary());
                 ui.stroke_rounded(
                     content_x,
                     cur_y,
@@ -6468,7 +6498,7 @@ impl Launcher {
                     8.0,
                     2.0,
                     if self.login.signed_in {
-                        my3_accent()
+                        nex_primary()
                     } else {
                         mc_diamond_accent()
                     },
@@ -6577,7 +6607,7 @@ impl Launcher {
                     if cur_y + p_card_h > list_bottom + 8.0 {
                         break;
                     }
-                    ui.rounded(content_x, cur_y, content_w, p_card_h, 8.0, my3_card_bg());
+                    ui.rounded(content_x, cur_y, content_w, p_card_h, 8.0, nex_card());
                     ui.stroke_rounded(
                         content_x,
                         cur_y,
@@ -6585,7 +6615,7 @@ impl Launcher {
                         p_card_h,
                         8.0,
                         2.0,
-                        if hi { my3_accent() } else { my3_card_border() },
+                        if hi { nex_primary() } else { nex_border() },
                     );
                     let cta_w = 178.0f32.min(content_w * 0.42);
                     let t_max = (content_w - cta_w - 36.0).max(90.0);
@@ -8773,8 +8803,8 @@ impl Launcher {
     /// a second profile is picked.
     fn feather_version_row(&mut self, ui: &mut Ui, rect: [f32; 4]) {
         let [x, y, w, h] = rect;
-        ui.rounded(x, y, w, h, 10.0, my3_card_bg());
-        ui.stroke_rounded(x, y, w, h, 10.0, 1.5, my3_card_border());
+        ui.rounded(x, y, w, h, 10.0, nex_card());
+        ui.stroke_rounded(x, y, w, h, 10.0, 1.5, nex_border());
         let version = format!("Minecraft {}", horizon_core::VANILLA_VERSION);
         ui.text_clipped(
             Face::Medium,
@@ -8821,7 +8851,7 @@ impl Launcher {
         } else {
             "Download Minecraft 26.3"
         };
-        ui.rounded(x, y, w, h, 12.0, my3_accent());
+        ui.rounded(x, y, w, h, 12.0, nex_primary());
         if launching {
             ui.m3_wavy_circular_spinner(x + 26.0, y + h * 0.5, 8.0, self.anim.shimmer_phase);
         } else {
@@ -8855,7 +8885,7 @@ impl Launcher {
     fn feather_search(&mut self, ui: &mut Ui, rect: [f32; 4]) {
         let [x, y, w, h] = rect;
         let active = self.catalog.editing == Some("server_search");
-        ui.rounded(x, y, w, h, 10.0, my3_card_bg());
+        ui.rounded(x, y, w, h, 10.0, nex_card());
         ui.stroke_rounded(
             x,
             y,
@@ -8863,7 +8893,7 @@ impl Launcher {
             h,
             10.0,
             if active { 2.0 } else { 1.5 },
-            if active { my3_accent() } else { my3_card_border() },
+            if active { nex_primary() } else { nex_border() },
         );
         ui.icon(
             Icon::Search,
@@ -8893,7 +8923,7 @@ impl Launcher {
                     y + (h - 16.0) * 0.5,
                     1.5,
                     16.0,
-                    my3_accent(),
+                    nex_primary(),
                 );
             }
         }
@@ -8938,7 +8968,7 @@ impl Launcher {
             11.0,
             refresh[0] + 8.0,
             y + 1.0,
-            my3_accent(),
+            nex_primary(),
             "Refresh",
         );
         self.targets.push((refresh, Action::ServerRefresh));
@@ -8995,13 +9025,13 @@ impl Launcher {
         if join_row {
             let rect = [x, list_top, w, row_h];
             ui.rounded(rect[0], rect[1], rect[2], rect[3], 10.0, my3_accent_soft());
-            ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 10.0, 1.5, my3_accent());
+            ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 10.0, 1.5, nex_primary());
             ui.icon(
                 Icon::ArrowRight,
                 x + 14.0,
                 rect[1] + (row_h - 15.0) * 0.5,
                 15.0,
-                my3_accent(),
+                nex_primary(),
             );
             ui.text_clipped(
                 Face::Medium,
@@ -9028,7 +9058,7 @@ impl Launcher {
                 connect[2],
                 connect[3],
                 8.0,
-                color::with_alpha(my3_accent(), 0.10),
+                color::with_alpha(nex_primary(), 0.10),
             );
             ui.stroke_rounded(
                 connect[0],
@@ -9037,7 +9067,7 @@ impl Launcher {
                 connect[3],
                 8.0,
                 1.5,
-                my3_accent(),
+                nex_primary(),
             );
             let label_w = ui.measure(Face::SemiBold, 12.0, "Connect");
             ui.text(
@@ -9045,7 +9075,7 @@ impl Launcher {
                 12.0,
                 connect[0] + (connect[2] - label_w) * 0.5,
                 connect[1] + 7.0,
-                my3_accent(),
+                nex_primary(),
                 "Connect",
             );
             self.targets.push((connect, Action::JoinTypedAddress));
@@ -9073,8 +9103,8 @@ impl Launcher {
         server: &'static server_browser::IndiaServer,
     ) {
         let [x, y, w, h] = rect;
-        ui.rounded(x, y, w, h, 10.0, my3_card_bg());
-        ui.stroke_rounded(x, y, w, h, 10.0, 1.5, my3_card_border());
+        ui.rounded(x, y, w, h, 10.0, nex_card());
+        ui.stroke_rounded(x, y, w, h, 10.0, 1.5, nex_border());
         let tile = 34.0;
         let tile_x = x + 10.0;
         let tile_y = y + (h - tile) * 0.5;
@@ -9104,7 +9134,7 @@ impl Launcher {
                 11.5,
                 tile_x + (tile - badge_w) * 0.5,
                 y + (h - 16.0) * 0.5,
-                my3_accent(),
+                nex_primary(),
                 server.badge,
             );
         }
@@ -9128,7 +9158,7 @@ impl Launcher {
             text_x,
             y + 27.0,
             text_w,
-            my3_accent(),
+            nex_primary(),
             server.address,
         );
 
@@ -9158,7 +9188,7 @@ impl Launcher {
             connect[2],
             connect[3],
             8.0,
-            color::with_alpha(my3_accent(), 0.10),
+            color::with_alpha(nex_primary(), 0.10),
         );
         ui.stroke_rounded(
             connect[0],
@@ -9167,7 +9197,7 @@ impl Launcher {
             connect[3],
             8.0,
             1.5,
-            my3_accent(),
+            nex_primary(),
         );
         let label_w = ui.measure(Face::SemiBold, 12.0, "Connect");
         ui.text(
@@ -9175,7 +9205,7 @@ impl Launcher {
             12.0,
             connect[0] + (connect[2] - label_w) * 0.5,
             connect[1] + 7.0,
-            my3_accent(),
+            nex_primary(),
             "Connect",
         );
         self.targets.push((connect, Action::ServerConnect(index)));
@@ -9216,15 +9246,15 @@ impl Launcher {
         h: f32,
         packs: &[(String, bool)],
     ) {
-        ui.rounded(x, y, w, h, 12.0, my3_card_bg());
-        ui.stroke_rounded(x, y, w, h, 12.0, 1.5, my3_card_border());
+        ui.rounded(x, y, w, h, 12.0, nex_card());
+        ui.stroke_rounded(x, y, w, h, 12.0, 1.5, nex_border());
 
         // The banner: a tonal green block, the pack's name across it in the
         // mockup's spaced capitals. The framework has no rounded-clipped
         // gradient, so this is one flat tonal fill rather than a gradient.
         let banner_h = (h * 0.56).clamp(72.0, 150.0);
         ui.rounded(x, y, w, banner_h, 12.0, my3_accent_soft());
-        ui.fill(x + 1.5, y + banner_h - 2.0, w - 3.0, 1.5, my3_accent());
+        ui.fill(x + 1.5, y + banner_h - 2.0, w - 3.0, 1.5, nex_primary());
 
         let (name, installed) = match packs.first() {
             Some((title, enabled)) => (title.clone(), *enabled),
@@ -9299,7 +9329,7 @@ impl Launcher {
                 .min((w - 28.0).max(72.0))
                 .max(72.0);
             let rect = [x + 14.0, button_y, button_w, button_h];
-            ui.rounded(rect[0], rect[1], rect[2], rect[3], 8.0, my3_accent());
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 8.0, nex_primary());
             let label_w = ui.measure(Face::SemiBold, 12.0, "Browse shaders");
             ui.text(
                 Face::SemiBold,
@@ -9314,8 +9344,8 @@ impl Launcher {
     }
 
     fn feather_mods_card(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, ready: usize) {
-        ui.rounded(x, y, w, h, 12.0, my3_card_bg());
-        ui.stroke_rounded(x, y, w, h, 12.0, 1.5, my3_card_border());
+        ui.rounded(x, y, w, h, 12.0, nex_card());
+        ui.stroke_rounded(x, y, w, h, 12.0, 1.5, nex_border());
         ui.text(
             Face::SemiBold,
             14.0,
@@ -9344,7 +9374,7 @@ impl Launcher {
                 .min((w - 28.0).max(72.0))
                 .max(72.0);
             let rect = [x + 14.0, button_y, button_w, button_h];
-            ui.rounded(rect[0], rect[1], rect[2], rect[3], 8.0, my3_accent());
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 8.0, nex_primary());
             let label_w = ui.measure(Face::SemiBold, 12.0, "Browse mods");
             ui.text(
                 Face::SemiBold,
@@ -9592,11 +9622,13 @@ fn decode_custom_gif(
 // of the launcher uses, in the active theme's colours.
 
 /// The hero backdrop the start screen draws behind its launch card, decoded once.
-static NEX_HERO: std::sync::OnceLock<Option<(u32, u32, Vec<u8>)>> = std::sync::OnceLock::new();
+static NEX_BACKDROP: std::sync::OnceLock<Option<(u32, u32, Vec<u8>)>> = std::sync::OnceLock::new();
 
-fn nex_hero() -> Option<&'static (u32, u32, Vec<u8>)> {
-    NEX_HERO
-        .get_or_init(|| horizon_client::hud::decode_bytes(include_bytes!("../../assets/nex/hero.png")).ok())
+fn nex_backdrop() -> Option<&'static (u32, u32, Vec<u8>)> {
+    NEX_BACKDROP
+        .get_or_init(|| {
+        horizon_client::hud::decode_bytes(include_bytes!("../../assets/nex/backdrop.png")).ok()
+    })
         .as_ref()
 }
 
@@ -9716,20 +9748,11 @@ impl Launcher {
     /// the blurb and the launch pair.
     fn nex_hero_card(&mut self, ui: &mut Ui, rect: [f32; 4], installed: bool) {
         let [x, y, w, h] = rect;
-        ui.rounded(x, y, w, h, 14.0, my3_card_bg());
-        if let Some((iw, ih, rgba)) = nex_hero() {
-            // Cover-crop: the picture is square, the card is wide, so it is drawn
-            // a card-width tall and centred, then clipped to the card.
-            let side = w;
-            let top = y + (h - side) * 0.5;
-            ui.set_clip(Some([x, y, w, h]));
-            ui.image("nex-hero", *iw, *ih, rgba, x, top, side, side);
-            ui.set_clip(None);
-        }
+        ui.rounded(x, y, w, h, 14.0, color::with_alpha(color::hex(0x0A0C11, 255), 0.34));
         // Darken the left half so the text sits on it, and the bottom for the buttons.
-        nex_veil(ui, [x, y, w * 0.72, h], 0.86, 0.12, true);
-        nex_veil(ui, [x, y + h * 0.55, w, h * 0.45], 0.0, 0.72, false);
-        ui.stroke_rounded(x, y, w, h, 14.0, 1.2, color::with_alpha(my3_border(), 0.55));
+        nex_veil(ui, [x, y, w * 0.72, h], 0.62, 0.06, true);
+        nex_veil(ui, [x, y + h * 0.55, w, h * 0.45], 0.0, 0.55, false);
+        ui.stroke_rounded(x, y, w, h, 14.0, 1.2, nex_border());
 
         let pad = 22.0;
         let mut ty = y + h * 0.26;
@@ -9787,7 +9810,7 @@ impl Launcher {
             &mut self.targets,
             secondary,
             Icon::ArrowRight,
-            color::with_alpha(my3_surface_high(), 0.92),
+            color::with_alpha(nex_secondary(), 0.92),
             my3_text(),
             Action::Play,
         );
@@ -9798,29 +9821,29 @@ impl Launcher {
     fn nex_account_card(&mut self, ui: &mut Ui, rect: [f32; 4]) {
         let [x, y, w, h] = rect;
         let on_top = self.catalog.config.character_on_top;
-        let head = 54.0;
-        let card_y = if on_top { y + head * 0.55 } else { y };
-        let card_h = if on_top { h - head * 0.55 } else { h };
+        let name = self.account_name();
+        // The card is as tall as its contents, the way the mockup has it; Log Out
+        // sits below the card, not inside it.
+        let card_h = (h * 0.72).clamp(132.0, 300.0);
+        let fig_w = (w * 0.46).clamp(64.0, 110.0);
+        let fig_h = (fig_w * 2.0).min(h * 0.52);
+        let overlap = if on_top { fig_h * 0.55 } else { 0.0 };
+        let card_y = y + overlap;
         if on_top {
-            let cx = x + (w - head) * 0.5;
-            ui.avatar_head_2d(cx, y, head, &self.catalog.config.name);
+            let cx = x + (w - fig_w) * 0.5;
+            ui.avatar_body_2d(cx, card_y - fig_h + fig_h * 0.22, fig_w, fig_h, &name);
         }
-        ui.rounded(x, card_y, w, card_h, 14.0, my3_card_bg());
-        ui.stroke_rounded(x, card_y, w, card_h, 14.0, 1.2, my3_card_border());
+        ui.rounded(x, card_y, w, card_h, 14.0, nex_card());
+        ui.stroke_rounded(x, card_y, w, card_h, 14.0, 1.2, nex_border());
 
         let inner_x = x + 16.0;
         let inner_w = w - 32.0;
-        let mut cy = card_y + 18.0;
+        let mut cy = card_y + 16.0;
         // Progress bar: the profile's readiness.
-        ui.rounded(inner_x, cy, inner_w, 4.0, 2.0, color::with_alpha(my3_text(), 0.12));
-        ui.rounded(inner_x, cy, inner_w, 4.0, 2.0, color::hex(0x8B5CF6, 255));
+        ui.rounded(inner_x, cy, inner_w, 4.0, 2.0, color::with_alpha(my3_text(), 0.14));
+        ui.rounded(inner_x, cy, inner_w, 4.0, 2.0, nex_primary());
         cy += 22.0;
 
-        let name = if self.catalog.config.name.trim().is_empty() {
-            "Player".to_owned()
-        } else {
-            self.catalog.config.name.clone()
-        };
         ui.centered_fit(Face::SemiBold, 16.0, [inner_x, cy, inner_w, 20.0], my3_text(), &name);
         cy += 34.0;
 
@@ -9830,7 +9853,7 @@ impl Launcher {
             &mut self.targets,
             [inner_x, cy, manage_w, 32.0],
             "Manage Account",
-            color::hex(0x7C3AED, 255),
+            nex_primary(),
             color::hex(0xFFFFFF, 255),
             Action::Page(Page::Account),
         );
@@ -9839,8 +9862,8 @@ impl Launcher {
             &mut self.targets,
             [inner_x + manage_w + 8.0, cy, 34.0, 32.0],
             Icon::Settings,
-            color::with_alpha(color::hex(0x7C3AED, 255), 0.28),
-            my3_text(),
+            nex_primary(),
+            color::hex(0xFFFFFF, 255),
             Action::AccountQuickMenu,
         );
         cy += 40.0;
@@ -9849,15 +9872,21 @@ impl Launcher {
             &mut self.targets,
             [inner_x, cy, inner_w, 32.0],
             "Your Friends",
-            my3_surface_high(),
+            nex_secondary(),
             my3_text(),
             Action::Page(Page::Friends),
         );
-        cy += 42.0;
+
         let out_w = ui.measure(Face::Regular, 11.5, "Log Out");
-        let out = [inner_x + (inner_w - out_w) * 0.5, cy, out_w, 18.0];
+        let out = [
+            inner_x + (inner_w - out_w) * 0.5,
+            card_y + card_h + 14.0,
+            out_w,
+            18.0,
+        ];
         ui.text(Face::Regular, 11.5, out[0], out[1], my3_muted(), "Log Out");
-        self.targets.push(([out[0] - 8.0, out[1] - 4.0, out[2] + 16.0, 26.0], Action::AskLogOut));
+        self.targets
+            .push(([out[0] - 8.0, out[1] - 4.0, out[2] + 16.0, 26.0], Action::AskLogOut));
     }
 
     /// The four news cards under the hero.
@@ -9900,7 +9929,7 @@ impl Launcher {
             &mut self.targets,
             back,
             "Back",
-            my3_surface_high(),
+            nex_secondary(),
             my3_text(),
             Action::Page(Page::Play),
         );
@@ -9920,8 +9949,8 @@ impl Launcher {
         let tight = body_h < 340.0;
 
         // ---- profile card
-        ui.rounded(x, body_y, left_w, body_h, 12.0, my3_card_bg());
-        ui.stroke_rounded(x, body_y, left_w, body_h, 12.0, 1.2, my3_card_border());
+        ui.rounded(x, body_y, left_w, body_h, 12.0, nex_card());
+        ui.stroke_rounded(x, body_y, left_w, body_h, 12.0, 1.2, nex_border());
         let pad = 16.0;
         nex_section_label(ui, x + pad, body_y + 14.0, "PROFILE");
         let avatar = 56.0;
@@ -9969,7 +9998,7 @@ impl Launcher {
             &mut self.targets,
             [x + pad, btn_y + 40.0, left_w - pad * 2.0, 32.0],
             "Change Cape",
-            my3_surface_high(),
+            nex_secondary(),
             my3_text(),
             Action::ChangeCape,
         );
@@ -9978,8 +10007,8 @@ impl Launcher {
         let sec_h = if tight { 100.0 } else { 132.0 };
         let prem_h = if tight { 104.0 } else { 116.0 };
         let danger_h = if tight { 58.0 } else { 66.0 };
-        ui.rounded(right_x, body_y, right_w, sec_h, 12.0, my3_card_bg());
-        ui.stroke_rounded(right_x, body_y, right_w, sec_h, 12.0, 1.2, my3_card_border());
+        ui.rounded(right_x, body_y, right_w, sec_h, 12.0, nex_card());
+        ui.stroke_rounded(right_x, body_y, right_w, sec_h, 12.0, 1.2, nex_border());
         nex_section_label(ui, right_x + pad, body_y + 12.0, "SECURITY");
         let rw = right_w - pad * 2.0;
         nex_row(ui, right_x + pad, body_y + 32.0, rw, "Password", "••••••••", my3_muted());
@@ -9992,14 +10021,14 @@ impl Launcher {
             &mut self.targets,
             [right_x + pad, body_y + sec_h - 34.0, rw, 28.0],
             "Change Password",
-            my3_surface_high(),
+            nex_secondary(),
             my3_text(),
             Action::ChangePassword,
         );
 
         let prem_y = body_y + sec_h + 10.0;
-        ui.rounded(right_x, prem_y, right_w, prem_h, 12.0, my3_card_bg());
-        ui.stroke_rounded(right_x, prem_y, right_w, prem_h, 12.0, 1.2, my3_card_border());
+        ui.rounded(right_x, prem_y, right_w, prem_h, 12.0, nex_card());
+        ui.stroke_rounded(right_x, prem_y, right_w, prem_h, 12.0, 1.2, nex_border());
         nex_section_label(ui, right_x + pad, prem_y + 12.0, "PREMIUM");
         nex_row(ui, right_x + pad, prem_y + 32.0, rw, "Plan", "Premium $10/m", my3_text());
         nex_row(ui, right_x + pad, prem_y + 54.0, rw, "Renews", "12 Jan 2027", my3_text());
@@ -10008,7 +10037,7 @@ impl Launcher {
             &mut self.targets,
             [right_x + pad, prem_y + prem_h - 34.0, rw, 28.0],
             "Manage Subscription",
-            my3_surface_high(),
+            nex_secondary(),
             my3_text(),
             Action::ManageSubscription,
         );
@@ -10016,7 +10045,7 @@ impl Launcher {
         // The danger zone sits at the bottom of the column, the way the mockup has it.
         let danger_y = (body_y + body_h - danger_h).max(prem_y + prem_h + 10.0);
         if danger_y + danger_h <= body_y + body_h + 0.5 {
-            ui.rounded(right_x, danger_y, right_w, danger_h, 12.0, my3_card_bg());
+            ui.rounded(right_x, danger_y, right_w, danger_h, 12.0, nex_card());
             ui.stroke_rounded(right_x, danger_y, right_w, danger_h, 12.0, 1.2, color::with_alpha(color::hex(0xF87171, 255), 0.55));
             nex_section_label(ui, right_x + pad, danger_y + 11.0, "DANGER ZONE");
             nex_button(
@@ -10029,6 +10058,26 @@ impl Launcher {
                 Action::DeleteAccount,
             );
         }
+    }
+
+    /// The name the card shows: the configured player name, else the signed-in
+    /// username, else the local part of the account email.
+    fn account_name(&self) -> String {
+        let configured = self.catalog.config.name.trim();
+        if !configured.is_empty() {
+            return configured.to_owned();
+        }
+        let typed = self.login.username.trim();
+        if !typed.is_empty() {
+            return typed.to_owned();
+        }
+        if let Some(profile) = &self.login.profile {
+            let local = profile.split('@').next().unwrap_or("").trim();
+            if !local.is_empty() {
+                return local.to_owned();
+            }
+        }
+        "Player".to_owned()
     }
 
     /// The account's email, or a placeholder when the session has none.
@@ -10051,7 +10100,7 @@ impl Launcher {
 
         let mut y = top + 52.0;
         let search = [x, y, w, 34.0];
-        ui.rounded(search[0], search[1], search[2], search[3], 9.0, my3_surface());
+        ui.rounded(search[0], search[1], search[2], search[3], 9.0, nex_secondary());
         ui.stroke_rounded(search[0], search[1], search[2], search[3], 9.0, 1.2, my3_border());
         ui.icon(Icon::Search, search[0] + 12.0, search[1] + 9.0, 15.0, my3_muted());
         ui.text(Face::Regular, 11.5, search[0] + 36.0, search[1] + 9.0, my3_muted(), "Search friends");
@@ -10064,7 +10113,7 @@ impl Launcher {
             let tw = ui.measure(Face::Medium, 11.0, label) + 24.0;
             let active = self.friends_tab == tab;
             let rect = [tx, y, tw, 26.0];
-            ui.rounded(rect[0], rect[1], rect[2], rect[3], 6.0, if active { color::with_alpha(color::hex(0x7C3AED, 255), 0.35) } else { my3_surface() });
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 6.0, if active { color::with_alpha(color::hex(0x7C3AED, 255), 0.35) } else { nex_secondary() });
             if active {
                 ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 6.0, 1.0, color::hex(0x8B5CF6, 255));
             }
@@ -10097,8 +10146,8 @@ impl Launcher {
                 break;
             }
             let rect = [x, ry, w, row_h];
-            ui.rounded(rect[0], rect[1], rect[2], rect[3], 10.0, my3_card_bg());
-            ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 10.0, 1.0, my3_card_border());
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 10.0, nex_card());
+            ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 10.0, 1.0, nex_border());
             let av = 28.0;
             let palette = [0x2F855A, 0x4C51BF, 0xB83280, 0x9C4221, 0x2B6CB0, 0x553C9A];
             ui.rounded(x + 12.0, ry + (row_h - av) * 0.5, av, av, 7.0, color::hex(palette[i % palette.len()], 255));
@@ -10124,9 +10173,9 @@ impl Launcher {
         self.nex_page_header(ui, x, top, w, "Run 28 is out", "Launcher news");
         let mut y = top + 52.0;
         let band_h = 168.0;
-        ui.rounded(x, y, w, band_h, 12.0, my3_card_bg());
+        ui.rounded(x, y, w, band_h, 12.0, nex_card());
         nex_veil(ui, [x + w * 0.55, y, w * 0.45, band_h], 0.0, 0.55, true);
-        ui.stroke_rounded(x, y, w, band_h, 12.0, 1.0, my3_card_border());
+        ui.stroke_rounded(x, y, w, band_h, 12.0, 1.0, nex_border());
         let chip_w = ui.measure(Face::Medium, 9.5, "UPDATE") + 18.0;
         let chip = [x + 18.0, y + 18.0, chip_w, 19.0];
         ui.rounded(chip[0], chip[1], chip[2], chip[3], 4.0, color::with_alpha(color::hex(0x3EDC74, 255), 0.18));
@@ -10160,7 +10209,7 @@ impl Launcher {
             &mut self.targets,
             [x + 180.0, btn_y, 140.0, 34.0],
             "Later",
-            my3_surface_high(),
+            nex_secondary(),
             my3_text(),
             Action::CloseNews,
         );
@@ -10178,8 +10227,8 @@ impl Launcher {
         let body_h = (h - body_y - 12.0).max(220.0);
 
         // ---- appearance
-        ui.rounded(x, body_y, left_w, body_h, 12.0, my3_card_bg());
-        ui.stroke_rounded(x, body_y, left_w, body_h, 12.0, 1.2, my3_card_border());
+        ui.rounded(x, body_y, left_w, body_h, 12.0, nex_card());
+        ui.stroke_rounded(x, body_y, left_w, body_h, 12.0, 1.2, nex_border());
         nex_section_label(ui, x + pad, body_y + 14.0, "APPEARANCE");
         let rw = left_w - pad * 2.0;
         let mut ry = body_y + 36.0;
@@ -10227,8 +10276,8 @@ impl Launcher {
         // ---- game and downloads
         let mut gy = body_y;
         let game_h = (body_h * 0.47).clamp(120.0, 140.0);
-        ui.rounded(right_x, gy, right_w, game_h, 12.0, my3_card_bg());
-        ui.stroke_rounded(right_x, gy, right_w, game_h, 12.0, 1.2, my3_card_border());
+        ui.rounded(right_x, gy, right_w, game_h, 12.0, nex_card());
+        ui.stroke_rounded(right_x, gy, right_w, game_h, 12.0, 1.2, nex_border());
         nex_section_label(ui, right_x + pad, gy + 14.0, "GAME");
         let rw2 = right_w - pad * 2.0;
         nex_row(ui, right_x + pad, gy + 36.0, rw2, "Memory", "4 GB", my3_text());
@@ -10237,8 +10286,8 @@ impl Launcher {
         gy += game_h + 12.0;
 
         let dl_h = (body_h - game_h - 12.0).clamp(120.0, 140.0);
-        ui.rounded(right_x, gy, right_w, dl_h, 12.0, my3_card_bg());
-        ui.stroke_rounded(right_x, gy, right_w, dl_h, 12.0, 1.2, my3_card_border());
+        ui.rounded(right_x, gy, right_w, dl_h, 12.0, nex_card());
+        ui.stroke_rounded(right_x, gy, right_w, dl_h, 12.0, 1.2, nex_border());
         nex_section_label(ui, right_x + pad, gy + 14.0, "DOWNLOADS");
         nex_row(ui, right_x + pad, gy + 36.0, rw2, "Folder", "/storage/Nex", my3_text());
         nex_row(ui, right_x + pad, gy + 62.0, rw2, "Language", "English", my3_text());
@@ -10261,12 +10310,12 @@ impl Launcher {
         let menu_h = row_h * items.len() as f32 + 12.0;
         let x = (w - menu_w - 40.0).max(12.0);
         let y = ((h - menu_h) * 0.5).max(60.0);
-        ui.rounded(x, y, menu_w, menu_h, 12.0, my3_surface());
-        ui.stroke_rounded(x, y, menu_w, menu_h, 12.0, 1.2, color::with_alpha(my3_accent(), 0.45));
+        ui.rounded(x, y, menu_w, menu_h, 12.0, nex_secondary());
+        ui.stroke_rounded(x, y, menu_w, menu_h, 12.0, 1.2, color::with_alpha(nex_primary(), 0.45));
         for (i, (label, icon, action)) in items.into_iter().enumerate() {
             let ry = y + 6.0 + i as f32 * row_h;
             let rect = [x + 6.0, ry, menu_w - 12.0, row_h - 2.0];
-            ui.icon(icon, rect[0] + 8.0, rect[1] + (row_h - 15.0) * 0.5, 15.0, my3_accent());
+            ui.icon(icon, rect[0] + 8.0, rect[1] + (row_h - 15.0) * 0.5, 15.0, nex_primary());
             ui.text(Face::Medium, 12.0, rect[0] + 32.0, rect[1] + 9.0, my3_text(), label);
             self.targets.push((rect, action));
         }
@@ -10281,8 +10330,8 @@ impl Launcher {
         let mh = 168.0;
         let x = (w - mw) * 0.5;
         let y = (h - mh) * 0.5;
-        ui.rounded(x, y, mw, mh, 12.0, my3_surface());
-        ui.stroke_rounded(x, y, mw, mh, 12.0, 1.4, my3_accent());
+        ui.rounded(x, y, mw, mh, 12.0, nex_secondary());
+        ui.stroke_rounded(x, y, mw, mh, 12.0, 1.4, nex_primary());
         ui.text(Face::SemiBold, 17.0, x + 20.0, y + 20.0, my3_text(), "Log out of Nex?");
         let body = [
             "You will need to sign in again before you can",
@@ -10300,7 +10349,7 @@ impl Launcher {
             &mut self.targets,
             [x + 20.0, y + mh - 52.0, bw, 32.0],
             "Cancel",
-            my3_surface_high(),
+            nex_secondary(),
             my3_text(),
             Action::CancelLogOut,
         );

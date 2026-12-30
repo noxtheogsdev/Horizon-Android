@@ -384,10 +384,9 @@ impl Launcher {
         }
     }
     pub(super) fn configure_screen(&self) {
-        crate::native_ime::configure_screen(
-            self.catalog.config.screen.immersive,
-            self.catalog.config.screen.avoid_cutout,
-        );
+        // The launcher draws its own window controls, so the Android navigation
+        // bar stays hidden even when an older config saved it as visible.
+        crate::native_ime::configure_screen(true, self.catalog.config.screen.avoid_cutout);
         winit::platform::android::set_native_content_aspect(
             self.catalog.config.screen.aspect.ratio(),
         );

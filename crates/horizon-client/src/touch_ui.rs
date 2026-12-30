@@ -4634,7 +4634,9 @@ pub fn draw_hud_editor(
     let Some(ed) = &tc.editor else {
         return;
     };
-    let mut ui = Ui::mobile(a, b, (0.0, 0.0));
+    // The layout editor is part of the launcher's design system like the hub, so it
+    // is set in the Feather sans rather than the game's pixel face.
+    let mut ui = Ui::mobile(a, b, (0.0, 0.0)).sans();
     let (w, h) = (ui.w, ui.h);
     let dp_to_gui = ui.density / ui.batch.scale;
     let gui_to_dp = ui.batch.scale / ui.density;

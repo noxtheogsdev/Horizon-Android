@@ -9775,7 +9775,8 @@ static NEX_BACKDROP: std::sync::OnceLock<Option<(u32, u32, Vec<u8>)>> = std::syn
 static NEX_GLOW: std::sync::OnceLock<Option<(u32, u32, Vec<u8>)>> = std::sync::OnceLock::new();
 
 /// The light the cave gives off: the crystals and the torches, blurred into a
-/// halo that is laid over the picture so those areas bloom.
+/// halo that is laid over the picture so those areas bloom. It is the same
+/// 414x414 framing as the picture, so the two line up pixel for pixel.
 fn nex_glow() -> Option<&'static (u32, u32, Vec<u8>)> {
     NEX_GLOW
         .get_or_init(|| {
@@ -9787,7 +9788,7 @@ fn nex_glow() -> Option<&'static (u32, u32, Vec<u8>)> {
 fn nex_backdrop() -> Option<&'static (u32, u32, Vec<u8>)> {
     NEX_BACKDROP
         .get_or_init(|| {
-        horizon_client::hud::decode_bytes(include_bytes!("../../assets/nex/backdrop.png")).ok()
+        horizon_client::hud::decode_bytes(include_bytes!("../../assets/nex/hero.png")).ok()
     })
         .as_ref()
 }

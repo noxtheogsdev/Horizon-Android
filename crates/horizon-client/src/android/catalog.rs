@@ -427,19 +427,11 @@ pub enum Page {
     News,
     /// The compact settings screen the quick menu opens.
     NexSettings,
-    /// The Indian server list with its search box.
-    Servers,
 }
 impl Page {
-    pub const ALL: [Self; 7] = [
-        Self::Play,
-        Self::Mods,
-        Self::Packs,
-        Self::Shaders,
-        Self::Installed,
-        Self::Settings,
-        Self::Skins,
-    ];
+    /// The pages the rail shows, in the mockup's order: home, account, mods,
+    /// installed. Everything else is reached from the screens themselves.
+    pub const ALL: [Self; 4] = [Self::Play, Self::Account, Self::Mods, Self::Installed];
     pub fn name(self) -> &'static str {
         match self {
             Page::Play => "Play",
@@ -454,7 +446,6 @@ impl Page {
             Page::Friends => "Friends",
             Page::News => "News",
             Page::NexSettings => "Settings",
-            Page::Servers => "Servers",
         }
     }
     pub fn is_catalog(self) -> bool {

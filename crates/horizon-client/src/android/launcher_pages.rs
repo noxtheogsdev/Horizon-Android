@@ -856,6 +856,19 @@ enum SettingControl<'a> {
     },
 }
 
+/// A sun: a disc with eight short rays. The rail's foot tile uses it for the
+/// appearance screen, the way the mockup draws it.
+fn draw_sun_glyph(ui: &mut Ui, cx: f32, cy: f32, r: f32, color: u32) {
+    ui.rounded(cx - r * 0.55, cy - r * 0.55, r * 1.1, r * 1.1, r * 0.55, color);
+    for i in 0..8 {
+        let a = std::f32::consts::TAU * (i as f32) / 8.0;
+        let (sa, ca) = a.sin_cos();
+        let (dx, dy) = (ca * r * 0.95, sa * r * 0.95);
+        let w = r * 0.22;
+        ui.fill(cx + dx - w * 0.5, cy + dy - w * 0.5, w, w, color);
+    }
+}
+
 fn page_icon(page: Page) -> Icon {
     match page {
         Page::Play => Icon::Play,
@@ -870,7 +883,6 @@ fn page_icon(page: Page) -> Icon {
         Page::Friends => Icon::Gamepad,
         Page::News => Icon::FileText,
         Page::NexSettings => Icon::Settings,
-        Page::Servers => Icon::Search,
     }
 }
 
@@ -1351,7 +1363,6 @@ impl Launcher {
             ui.stroke_rounded(pill[0], pill[1], pill[2], pill[3], 14.0, 1.0, color::with_alpha(my3_border(), 0.8));
             ui.rounded(pill[0] + 12.0, pill[1] + 11.0, 7.0, 7.0, 3.5, color::hex(0x3EDC74, 255));
             ui.text(Face::Medium, 11.0, pill[0] + 26.0, pill[1] + 8.0, my3_text(), players);
-            self.targets.push((pill, Action::Page(Page::Servers)));
             bx += pw + 8.0;
         }
         let premium = "Premium Profile";
@@ -1417,7 +1428,7 @@ impl Launcher {
             slots.push((page, item_y));
             item_y += step;
         }
-        slots.push((Page::Settings, (h - foot_h).max(item_y)));
+        slots.push((Page::NexSettings, (h - foot_h).max(item_y)));
         let target_nav_y = slots
             .iter()
             .find(|(page, _)| *page == self.catalog.page)
@@ -1443,13 +1454,25 @@ impl Launcher {
             if selected {
                 ui.rounded(rect[0], rect[1], rect[2], rect[3], 10.0, my3_accent());
             }
-            ui.icon(
-                page_icon(page),
-                rect[0] + (rect[2] - 19.0) * 0.5,
-                rect[1] + (tile_h - 19.0) * 0.5,
-                19.0,
-                if selected { my3_on_accent() } else { my3_muted() },
-            );
+            let ink = if selected { my3_on_accent() } else { my3_muted() };
+            if page == Page::NexSettings {
+                // The mockup puts a sun at the foot of the rail: appearance.
+                draw_sun_glyph(
+                    ui,
+                    rect[0] + rect[2] * 0.5,
+                    rect[1] + tile_h * 0.5,
+                    9.0,
+                    ink,
+                );
+            } else {
+                ui.icon(
+                    page_icon(page),
+                    rect[0] + (rect[2] - 19.0) * 0.5,
+                    rect[1] + (tile_h - 19.0) * 0.5,
+                    19.0,
+                    ink,
+                );
+            }
             self.targets.push((rect, Action::Page(page)));
             if cursor_x >= rect[0]
                 && cursor_x <= rect[0] + rect[2]
@@ -1623,8 +1646,6 @@ impl Launcher {
             self.draw_news_page(&mut ui, content_x, 58.0 + slide_y, content_w, h);
         } else if page == Page::NexSettings {
             self.draw_nex_settings_page(&mut ui, content_x, 58.0 + slide_y, content_w, h);
-        } else if page == Page::Servers {
-            self.draw_servers_page(&mut ui, content_x, 58.0 + slide_y, content_w, h);
         } else if page == Page::Skins {
             self.wardrobe.draw(
                 &mut ui,
@@ -9691,18 +9712,6 @@ impl Launcher {
         self.nex_news_row(ui, content_x, y, content_w, grid_h, compact);
     }
 
-    /// The Indian server list on a page of its own: the search box the earlier
-    /// design had, then the scrolling rows. The start screen has no room for it
-    /// under the mockup's cards, so the players pill and the hero's arrow open it.
-    fn draw_servers_page(&mut self, ui: &mut Ui, x: f32, top: f32, w: f32, h: f32) {
-        self.nex_page_header(ui, x, top, w, "Servers", "Indian servers, ready to join");
-        let search = [x, top + 46.0, w, 36.0];
-        self.feather_search(ui, search);
-        let list_top = top + 46.0 + 44.0;
-        let list_h = (h - list_top - 10.0).max(90.0);
-        self.feather_servers(ui, x, list_top, w, list_h);
-    }
-
     /// The hero card: the backdrop picture, the version title, the modpack chip,
     /// the blurb and the launch pair.
     fn nex_hero_card(&mut self, ui: &mut Ui, rect: [f32; 4], installed: bool) {
@@ -9780,7 +9789,7 @@ impl Launcher {
             Icon::ArrowRight,
             color::with_alpha(my3_surface_high(), 0.92),
             my3_text(),
-            Action::Page(Page::Servers),
+            Action::Play,
         );
     }
 

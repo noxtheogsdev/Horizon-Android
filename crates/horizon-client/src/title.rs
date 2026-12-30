@@ -2330,11 +2330,11 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 }
                 #[cfg(target_os = "android")]
                 let version = format!(
-                    "Horizon {} (Rust) · Android v1.0.1",
+                    "Nex {} (Rust) · Android v1.0.1",
                     horizon_core::VANILLA_VERSION
                 );
                 #[cfg(not(target_os = "android"))]
-                let version = format!("Horizon {} (Rust)", horizon_core::VANILLA_VERSION);
+                let version = format!("Nex {} (Rust)", horizon_core::VANILLA_VERSION);
                 batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
                 // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
                 // scale, so screenshots and reports say which build they come from.

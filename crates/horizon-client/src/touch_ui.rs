@@ -2657,7 +2657,9 @@ impl TouchUi {
         if hud_scale <= 0.001 && !self.floating_menu {
             return;
         }
-        let mut ui = Ui::mobile(a, b, (0.0, 0.0));
+        // The hub is the launcher's own design system, not a game overlay: set it in
+        // the Feather sans the rest of the launcher uses, not the Minecraft pixel face.
+        let mut ui = Ui::mobile(a, b, (0.0, 0.0)).sans();
         let (w, h) = (ui.w, ui.h);
         let (open_t, tab_t) = self.step_animations();
         let open_ease = 1.0 - (1.0 - open_t).powi(3);

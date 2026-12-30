@@ -17,6 +17,7 @@ pub(super) enum Kind {
     Orientation,
     InputHost,
     UiScale,
+    GuiScale,
     ControlProfile,
 }
 pub(super) struct Chooser {
@@ -266,6 +267,27 @@ impl Launcher {
                         "130% (Extra Large)",
                         "Maximum touch comfort on high-DPI phones",
                     ),
+                ]
+                .into_iter()
+                .map(|(pct, title, desc)| {
+                    (
+                        title.into(),
+                        desc.into(),
+                        Action::ChooseUiScale(pct),
+                        c.ui_scale_percent == pct,
+                    )
+                })
+                .collect(),
+            ),
+            Kind::GuiScale => (
+                "GUI scale",
+                "Sizes the launcher's buttons, text and cards, like Minecraft's GUI scale. Auto fits your display; 1x is the most compact and 4x the largest.",
+                [
+                    (0u32, "Auto", "Fits your display's DPI automatically"),
+                    (85, "1x (Compact)", "Smallest buttons and text, most rows on screen"),
+                    (100, "2x (Default)", "Standard phone scaling"),
+                    (115, "3x (Large)", "Larger buttons, cards and text"),
+                    (130, "4x (Extra Large)", "Largest touch targets"),
                 ]
                 .into_iter()
                 .map(|(pct, title, desc)| {

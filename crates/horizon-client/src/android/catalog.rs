@@ -219,9 +219,6 @@ impl Config {
             if config.device.display_hz < 120 {
                 config.device.display_hz = 120;
             }
-            if config.theme.preset == horizon_client::ui_theme::ThemePreset::ObsidianViolet {
-                config.theme.apply_preset(horizon_client::ui_theme::ThemePreset::EmeraldForest);
-            }
             config.apply_experimental_to_game(home);
             let _ = config.save(home);
         }
@@ -289,6 +286,18 @@ impl Config {
             115 => "115% (Large)",
             130 => "130% (Extra Large)",
             _ => "Auto (Phone DPI)",
+        }
+    }
+    /// The same stored value named the way Minecraft names GUI scale, for the
+    /// Video settings row: Auto, then 1x (compact) through 4x (extra large).
+    pub fn gui_scale_label(&self) -> &'static str {
+        match self.ui_scale_percent {
+            85 => "1x",
+            100 => "2x",
+            115 => "3x",
+            130 => "4x",
+            0 => "Auto",
+            _ => "Custom",
         }
     }
     pub fn apply_experimental_to_game(&self, home: &Path) {

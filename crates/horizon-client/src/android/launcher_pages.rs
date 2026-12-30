@@ -349,6 +349,7 @@ pub(super) enum Action {
     ChooseRenderScale(crate::display::RenderScale),
     UiScale,
     ChooseUiScale(u32),
+    GuiScale,
     Orientation,
     InputHost,
     ChooseInputHost(crate::catalog::InputHost),
@@ -1313,8 +1314,8 @@ impl Launcher {
             .unwrap_or_else(|| self.catalog.config.name.clone());
         ui.horizon_logo(12.0, 12.0, 30.0);
         let brand_x = 54.0;
-        let brand_w = ui.measure(Face::SemiBold, 16.0, "Horizon");
-        ui.text(Face::SemiBold, 16.0, brand_x, 13.0, my3_text(), "Horizon");
+        let brand_w = ui.measure(Face::SemiBold, 16.0, "Nex Launcher");
+        ui.text(Face::SemiBold, 16.0, brand_x, 13.0, my3_text(), "Nex Launcher");
         let version_line = format!("Android {}", crate::backend::VERSION);
         let version_w = ui.measure(Face::Regular, 11.0, &version_line);
         ui.text(
@@ -2297,7 +2298,7 @@ impl Launcher {
                 x + 22.0,
                 y + 24.0,
                 my3_text(),
-                "Exit Horizon Android?",
+                "Exit Nex Launcher?",
             );
             let bw = (width - 52.0) * 0.5;
             button(
@@ -3916,7 +3917,7 @@ impl Launcher {
             title_x,
             head_y + 1.0,
             my3_text(),
-            "Horizon Android Update",
+            "Nex Launcher Update",
         );
         let badge_text = format!("v{}  →  v{}", crate::updater::CURRENT_VERSION, info.version);
         let badge_w = ui.measure(Face::SemiBold, 11.8, &badge_text) + 18.0;
@@ -4842,7 +4843,7 @@ impl Launcher {
         match cat {
             SettingsCategory::Video => {
                 let c = &self.catalog.config;
-                let count = 17;
+                let count = 18;
                 let extra_ime = if ime_top_dp.is_some() { 180.0 } else { 0.0 };
                 let max_scroll =
                     (count as f32 * step_y + extra_ime - (list_bottom - list_top)).max(0.0);
@@ -4857,6 +4858,7 @@ impl Launcher {
                 } else {
                     format!("{res_pct}%")
                 };
+                let gui_scale_str = format!("{} ›", c.gui_scale_label());
                 let hz_str = format!("{} v", c.device.display_label());
                 let aspect_str = format!("{} v", c.screen.aspect.label());
                 let orient_str = format!("{} v", c.orientation.label());
@@ -4879,7 +4881,7 @@ impl Launcher {
                 };
                 let game_anim_off = c.disable_game_animations || touch_cfg.disable_game_animations;
 
-                let rows: [(&str, &str, SettingControl<'_>); 17] = [
+                let rows: [(&str, &str, SettingControl<'_>); 18] = [
                     (
                         "DISPLAY, RESOLUTION & RENDERER PIPELINE",
                         "Hardware GPU backend, 3D resolution scale, refresh rate & display geometry",
@@ -4909,6 +4911,11 @@ impl Launcher {
                                 plus_action: Action::RenderScaleDelta(5),
                             }
                         },
+                    ),
+                    (
+                        "GUI scale",
+                        "Size of the launcher's buttons, text and cards: Auto, then 1x to 4x like in-game",
+                        SettingControl::Button(&gui_scale_str, Action::GuiScale, false),
                     ),
                     (
                         "Display refresh rate",
@@ -5374,7 +5381,7 @@ impl Launcher {
                 }
                 cy += 50.0;
 
-                // 3. Preset Themes Grid (8 Presets: 2 rows x 4 columns on wide, or 4 rows x 2 columns on compact)
+                // 3. Preset Themes Grid (3 columns on wide, 2 on compact; a short last row is centred)
                 ui.text(
                     Face::SemiBold,
                     12.5,
@@ -5384,15 +5391,23 @@ impl Launcher {
                     "PRESET THEMES",
                 );
                 cy += 22.0;
-                let p_cols = if compact { 2 } else { 4 };
+                let p_cols = if compact { 2 } else { 3 };
                 let p_gap = 8.0;
-                let p_w = (content_w - p_gap * (p_cols as f32 - 1.0)) / p_cols as f32;
                 let p_h = 54.0;
-                let p_rows = ThemePreset::ALL.len().div_ceil(p_cols);
+                let p_total = ThemePreset::ALL.len();
+                let p_rows = p_total.div_ceil(p_cols);
                 for (idx, preset) in ThemePreset::ALL.into_iter().enumerate() {
                     let col = idx % p_cols;
                     let row = idx / p_cols;
-                    let rx = content_x + col as f32 * (p_w + p_gap);
+                    // 7 presets in 3 columns leaves a one-tile last row. Keep every
+                    // tile the same size and centre a short row, so the leftover
+                    // reads as the grid's last item instead of an orphan in the corner.
+                    let row_items = p_cols.min(p_total - row * p_cols);
+                    let p_w = (content_w - p_gap * (p_cols as f32 - 1.0)) / p_cols as f32;
+                    let row_offset = (content_w
+                        - (row_items as f32 * p_w + p_gap * (row_items as f32 - 1.0)))
+                        * 0.5;
+                    let rx = content_x + row_offset + col as f32 * (p_w + p_gap);
                     let ry = cy + row as f32 * (p_h + p_gap);
                     let r = [rx, ry, p_w, p_h];
                     let active = theme_cfg.preset == preset;
@@ -6701,6 +6716,7 @@ impl Launcher {
                 }
             }
             Some(Action::UiScale) => self.open_chooser(chooser::Kind::UiScale),
+            Some(Action::GuiScale) => self.open_chooser(chooser::Kind::GuiScale),
             Some(Action::ChooseUiScale(pct)) => {
                 self.catalog.config.ui_scale_percent = pct;
                 horizon_client::ui_theme::set_ui_scale_percent(pct);
@@ -7201,13 +7217,13 @@ impl Launcher {
             Some(Action::GameFiles) => {
                 self.catalog.status = if crate::platform::open_documents(crate::document_store::ROOT) {
                     "Game files opened. Worlds, mods, packs, shaders and reports are available here."
-                } else { "Open system Files > Horizon Android." }.into();
+                } else { "Open system Files > Nex Launcher." }.into();
             }
             Some(Action::WorldFiles) => {
                 let id = crate::document_store::folder_id(self.catalog.config.profile, "worlds");
                 self.catalog.status = if crate::platform::open_documents(&id) {
                     "Copy a complete world folder to back up or import. Finish copying before Play; never replace an existing world silently."
-                } else { "Open system Files > Horizon Android > Worlds. Copy complete world folders while the game is closed." }.into();
+                } else { "Open system Files > Nex Launcher > Worlds. Copy complete world folders while the game is closed." }.into();
             }
             Some(Action::WorkerLimit) => self.open_chooser(chooser::Kind::WorkerLimit),
             Some(Action::ChooseWorkerLimit(limit)) => {
@@ -7688,7 +7704,7 @@ impl Launcher {
                 self.catalog.status = if crate::platform::open_documents("reports") {
                     "Opened Reports folder in system Files.".into()
                 } else {
-                    "Reports are saved under Horizon Android > Reports.".into()
+                    "Reports are saved under Nex Launcher > Reports.".into()
                 };
             }
             Some(Action::ToggleLauncherAnimations) => {
@@ -7761,13 +7777,6 @@ impl Launcher {
             }
             Some(Action::SetThemeAppearance(appearance)) => {
                 self.catalog.config.theme.appearance = appearance;
-                if self.catalog.config.theme.preset
-                    == horizon_client::ui_theme::ThemePreset::DaylightFrost
-                    && appearance == horizon_client::ui_theme::ThemeAppearance::Dark
-                {
-                    self.catalog.config.theme.preset =
-                        horizon_client::ui_theme::ThemePreset::EmeraldForest;
-                }
                 horizon_client::ui_theme::set_active_theme(self.catalog.config.theme.resolve());
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
@@ -7881,7 +7890,7 @@ impl Launcher {
                 horizon_client::ui_theme::set_active_theme(self.catalog.config.theme.resolve());
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
-                self.catalog.status = "Theme reset to Horizon default (Obsidian Violet).".into();
+                self.catalog.status = "Theme reset to Horizon default (Feather Mint).".into();
             }
             Some(Action::SkipIntro) => {
                 self.anim.intro_done = true;

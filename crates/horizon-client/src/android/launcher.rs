@@ -77,6 +77,8 @@ pub(super) struct Launcher {
     pub(super) logout_confirm: bool,
     /// The friends list's selected filter: 0 all, 1 online, 2 requests.
     pub(super) friends_tab: u8,
+    /// The control under the finger, drawn with a press highlight until release.
+    pub(super) press_rect: Option<[f32; 4]>,
     login: login::Login,
     wardrobe: wardrobe::Wardrobe,
     session_worker: Option<mpsc::Receiver<std::result::Result<PreparedAccount, String>>>,
@@ -289,6 +291,7 @@ impl Launcher {
             quick_menu: false,
             logout_confirm: false,
             friends_tab: 0,
+            press_rect: None,
             login: login::Login::new(),
             session_worker: prewarm_session_worker,
             session_ready: false,

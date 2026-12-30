@@ -109,6 +109,10 @@ pub(crate) struct AnimState {
     pub intro_elapsed: f32,
     pub intro_done: bool,
     pub switches: std::collections::HashMap<String, f32>,
+    /// Seconds since the previous frame, for the small per-frame ramps.
+    pub dt: f32,
+    /// 0..1 press state of the control under the finger.
+    pub press_anim: f32,
 }
 
 impl Default for AnimState {
@@ -134,6 +138,8 @@ impl Default for AnimState {
             intro_elapsed: 0.0,
             intro_done: false,
             switches: std::collections::HashMap::new(),
+            dt: 0.016,
+            press_anim: 0.0,
         }
     }
 }
@@ -146,6 +152,7 @@ impl AnimState {
         target_nav_y: f32,
         has_modal: bool,
         sections: [bool; 3],
+        pressed: bool,
     ) {
         let now = std::time::Instant::now();
         let intro_t0 = *self.intro_start.get_or_insert(now);
@@ -157,6 +164,9 @@ impl AnimState {
         self.last_tick = now;
         self.target_nav_y = target_nav_y;
 
+        self.dt = raw_dt;
+        self.press_anim += ((if pressed { 1.0 } else { 0.0 }) - self.press_anim)
+            * (raw_dt * 22.0).min(1.0);
         if horizon_client::ui_theme::motion::reduced_motion() {
             self.intro_done = true;
             self.last_page = page;
@@ -205,8 +215,8 @@ impl AnimState {
             26.0,
             dt,
         );
-        self.page_fade = (self.page_fade + dt * 7.5).min(1.0);
-        self.page_slide *= (1.0 - speed).max(0.0);
+        self.page_fade = (self.page_fade + dt * 5.0).min(1.0);
+        self.page_slide *= (1.0 - (dt * 11.0).min(1.0)).max(0.0);
         self.sub_tab_t = (self.sub_tab_t + dt * 7.0).min(1.0);
         self.toast_anim = (self.toast_anim + dt * 6.5).min(1.0);
         let modal_target = if has_modal { 1.0 } else { 0.0 };
@@ -1360,18 +1370,30 @@ impl Launcher {
             None
         };
         let (w, h) = (ui.w, ui.h);
-        let active_th = horizon_client::ui_theme::active_theme();
-        ui.draw_theme_background(0.0, 0.0, w, h, &active_th);
-        // The account's picture covers the whole window, behind every panel.
-        // A scrim keeps the text and the panels readable over it, a little
-        // heavier down the rail and along the top bar.
-        if let Some((iw, ih, rgba)) = nex_backdrop() {
-            ui.image("nex-backdrop", *iw, *ih, rgba, 0.0, 0.0, w, h);
-            let scrim = color::with_alpha(color::hex(0x05070A, 255), 0.60);
-            ui.fill(0.0, 0.0, w, h, scrim);
-            ui.fill(0.0, 0.0, 56.0, h, color::with_alpha(color::hex(0x05070A, 255), 0.42));
-            ui.fill(56.0, 0.0, w - 56.0, 54.0, color::with_alpha(color::hex(0x05070A, 255), 0.34));
+        // A list the finger threw keeps gliding after it lifts.
+        if let Some(fling) = &mut self.fling {
+            match self.list_view {
+                Some([_, _, maximum]) => {
+                    if !fling.step(&mut self.catalog.scroll, maximum) {
+                        self.fling = None;
+                    }
+                }
+                None => self.fling = None,
+            }
         }
+        // The window floats on the plain purple-navy backdrop of the reference:
+        // #1C172E at the top, #1D132C through the middle, #14121C at the bottom.
+        ui.fill_gradient(
+            0.0,
+            0.0,
+            w,
+            h,
+            GradientDirection::Vertical,
+            color::hex(0x1C172E, 255),
+            color::hex(0x14121C, 255),
+            Some((0.62, color::hex(0x1D132C, 255))),
+            24,
+        );
 
         // ---- Top bar: the social row, the live status pills, the bell badges and
         // the window buttons, as the start screen design has them ----
@@ -1465,13 +1487,16 @@ impl Launcher {
             || self.catalog.fm_modal.is_some()
             || self.chooser.is_some()
             || self.login.visible
-            || self.exit_confirmation;
+            || self.exit_confirmation
+            || self.quick_menu
+            || self.logout_confirm;
         self.anim.step(
             self.catalog.page,
             self.catalog.settings_category,
             target_nav_y,
             has_any_modal,
             self.catalog.sections,
+            self.press_rect.is_some(),
         );
 
         let (cursor_x, cursor_y) = ui.cursor;
@@ -2335,6 +2360,20 @@ impl Launcher {
             self.list_targets.clear();
             self.list_view = None;
             self.draw_logout_confirm(&mut ui, w, h);
+        }
+        // The press highlight: a light wash over whatever the finger is on.
+        if let Some([x, y, pw, ph]) = self.press_rect
+            && self.anim.press_anim > 0.02
+        {
+            let alpha = (0.16 * self.anim.press_anim).clamp(0.0, 1.0);
+            ui.rounded(
+                x,
+                y,
+                pw,
+                ph,
+                9.0,
+                color::with_alpha(color::hex(0xFFFFFF, 255), alpha),
+            );
         }
         self.draw_update_fullscreen_ui(&mut ui, w, h);
         if self.exit_confirmation {
@@ -8633,6 +8672,15 @@ impl Launcher {
         let py = t.location.y as f32 / density;
         match t.phase {
             TouchPhase::Started => {
+                // Remember what the finger landed on, so the control can show it.
+                self.press_rect = self
+                    .targets
+                    .iter()
+                    .rev()
+                    .find(|([x, y, w, h], _)| {
+                        (*x..*x + *w).contains(&px) && (*y..*y + *h).contains(&py)
+                    })
+                    .map(|(rect, _)| *rect);
                 let hit_slider = SLIDER_TRACK_TARGETS.with(|list| {
                     list.borrow()
                         .iter()
@@ -8672,6 +8720,7 @@ impl Launcher {
                         );
                     }
                     if moved {
+                        self.press_rect = None;
                         self.velocity.sample(delta);
                         if let Some(chooser) = &mut self.chooser {
                             chooser.scroll = (chooser.scroll + delta).max(0.0);
@@ -8684,6 +8733,7 @@ impl Launcher {
                 }
             }
             TouchPhase::Ended => {
+                self.press_rect = None;
                 if ACTIVE_SLIDER_DRAG.with(|c| c.take()).is_some() {
                     self.drag = None;
                 } else if let Some(drag) = self.drag.take() {
@@ -8705,6 +8755,7 @@ impl Launcher {
             TouchPhase::Cancelled => {
                 ACTIVE_SLIDER_DRAG.with(|c| c.set(None));
                 self.drag = None;
+                self.press_rect = None;
             }
         }
         Ok(())
@@ -9748,10 +9799,28 @@ impl Launcher {
     /// the blurb and the launch pair.
     fn nex_hero_card(&mut self, ui: &mut Ui, rect: [f32; 4], installed: bool) {
         let [x, y, w, h] = rect;
-        ui.rounded(x, y, w, h, 14.0, color::with_alpha(color::hex(0x0A0C11, 255), 0.34));
+        ui.rounded(x, y, w, h, 14.0, nex_card());
+        if let Some((iw, ih, rgba)) = nex_backdrop() {
+            // Cover the card with the picture, centred, clipped to the card.
+            let scale = (w / *iw as f32).max(h / *ih as f32);
+            let dw = *iw as f32 * scale;
+            let dh = *ih as f32 * scale;
+            ui.set_clip(Some([x, y, w, h]));
+            ui.image(
+                "nex-hero",
+                *iw,
+                *ih,
+                rgba,
+                x + (w - dw) * 0.5,
+                y + (h - dh) * 0.5,
+                dw,
+                dh,
+            );
+            ui.set_clip(None);
+        }
         // Darken the left half so the text sits on it, and the bottom for the buttons.
-        nex_veil(ui, [x, y, w * 0.72, h], 0.62, 0.06, true);
-        nex_veil(ui, [x, y + h * 0.55, w, h * 0.45], 0.0, 0.55, false);
+        nex_veil(ui, [x, y, w * 0.72, h], 0.72, 0.10, true);
+        nex_veil(ui, [x, y + h * 0.55, w, h * 0.45], 0.0, 0.62, false);
         ui.stroke_rounded(x, y, w, h, 14.0, 1.2, nex_border());
 
         let pad = 22.0;
@@ -10305,7 +10374,15 @@ impl Launcher {
 
     /// The small square quick menu, drawn over the page.
     fn draw_quick_menu(&mut self, ui: &mut Ui, w: f32, h: f32) {
-        ui.rounded(0.0, 0.0, w, h, 0.0, horizon_client::hud::rgba(0, 0, 0, 120));
+        let t = self.anim.modal_anim.clamp(0.2, 1.0);
+        ui.rounded(
+            0.0,
+            0.0,
+            w,
+            h,
+            0.0,
+            horizon_client::hud::rgba(0, 0, 0, (120.0 * t) as u8),
+        );
         let items: [(&str, Icon, Action); 5] = [
             ("Profile", Icon::Skins, Action::QuickProfile),
             ("Cosmetics", Icon::Packs, Action::QuickCosmetics),
@@ -10313,11 +10390,11 @@ impl Launcher {
             ("Settings", Icon::Settings, Action::QuickSettings),
             ("Help", Icon::FileText, Action::QuickHelp),
         ];
-        let menu_w = 190.0;
         let row_h = 38.0;
         let menu_h = row_h * items.len() as f32 + 12.0;
+        let menu_w = 190.0 * (0.94 + 0.06 * t);
         let x = (w - menu_w - 40.0).max(12.0);
-        let y = ((h - menu_h) * 0.5).max(60.0);
+        let y = ((h - menu_h) * 0.5).max(60.0) + (1.0 - t) * 6.0;
         ui.rounded(x, y, menu_w, menu_h, 12.0, nex_secondary());
         ui.stroke_rounded(x, y, menu_w, menu_h, 12.0, 1.2, color::with_alpha(nex_primary(), 0.45));
         for (i, (label, icon, action)) in items.into_iter().enumerate() {
@@ -10333,11 +10410,19 @@ impl Launcher {
 
     /// The log-out confirmation.
     fn draw_logout_confirm(&mut self, ui: &mut Ui, w: f32, h: f32) {
-        ui.rounded(0.0, 0.0, w, h, 0.0, horizon_client::hud::rgba(0, 0, 0, 190));
-        let mw = (w - 32.0).min(360.0);
+        let t = self.anim.modal_anim.clamp(0.2, 1.0);
+        ui.rounded(
+            0.0,
+            0.0,
+            w,
+            h,
+            0.0,
+            horizon_client::hud::rgba(0, 0, 0, (190.0 * t) as u8),
+        );
         let mh = 168.0;
+        let mw = (w - 32.0).min(360.0) * (0.94 + 0.06 * t);
         let x = (w - mw) * 0.5;
-        let y = (h - mh) * 0.5;
+        let y = (h - mh) * 0.5 + (1.0 - t) * 8.0;
         ui.rounded(x, y, mw, mh, 12.0, nex_secondary());
         ui.stroke_rounded(x, y, mw, mh, 12.0, 1.4, nex_primary());
         ui.text(Face::SemiBold, 17.0, x + 20.0, y + 20.0, my3_text(), "Log out of Nex?");

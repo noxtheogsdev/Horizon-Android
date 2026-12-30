@@ -427,6 +427,8 @@ pub enum Page {
     News,
     /// The compact settings screen the quick menu opens.
     NexSettings,
+    /// The Indian server list with its search box.
+    Servers,
 }
 impl Page {
     pub const ALL: [Self; 7] = [
@@ -452,6 +454,7 @@ impl Page {
             Page::Friends => "Friends",
             Page::News => "News",
             Page::NexSettings => "Settings",
+            Page::Servers => "Servers",
         }
     }
     pub fn is_catalog(self) -> bool {

@@ -870,6 +870,7 @@ fn page_icon(page: Page) -> Icon {
         Page::Friends => Icon::Gamepad,
         Page::News => Icon::FileText,
         Page::NexSettings => Icon::Settings,
+        Page::Servers => Icon::Search,
     }
 }
 
@@ -1350,7 +1351,7 @@ impl Launcher {
             ui.stroke_rounded(pill[0], pill[1], pill[2], pill[3], 14.0, 1.0, color::with_alpha(my3_border(), 0.8));
             ui.rounded(pill[0] + 12.0, pill[1] + 11.0, 7.0, 7.0, 3.5, color::hex(0x3EDC74, 255));
             ui.text(Face::Medium, 11.0, pill[0] + 26.0, pill[1] + 8.0, my3_text(), players);
-            self.targets.push((pill, Action::ServerRefresh));
+            self.targets.push((pill, Action::Page(Page::Servers)));
             bx += pw + 8.0;
         }
         let premium = "Premium Profile";
@@ -1400,13 +1401,23 @@ impl Launcher {
         );
         let item_h = 40.0;
         let item_gap = 6.0;
+        let nav_pages: Vec<Page> = Page::ALL
+            .into_iter()
+            .filter(|p| *p != Page::Settings)
+            .collect();
+        // A phone in landscape is short: the slots squeeze up so the Settings
+        // tile keeps its place at the foot of the rail instead of running off it.
+        let foot_h = item_h + 12.0;
+        let step = ((h - rail_top - 12.0 - foot_h - 8.0) / nav_pages.len() as f32)
+            .clamp(30.0, item_h + item_gap);
+        let tile_h = (step - 4.0).min(item_h);
         let mut slots: Vec<(Page, f32)> = Vec::new();
         let mut item_y = rail_top + 12.0;
-        for page in Page::ALL.into_iter().filter(|p| *p != Page::Settings) {
+        for page in nav_pages {
             slots.push((page, item_y));
-            item_y += item_h + item_gap;
+            item_y += step;
         }
-        slots.push((Page::Settings, (h - item_h - 12.0).max(item_y)));
+        slots.push((Page::Settings, (h - foot_h).max(item_y)));
         let target_nav_y = slots
             .iter()
             .find(|(page, _)| *page == self.catalog.page)
@@ -1428,14 +1439,14 @@ impl Launcher {
         let mut hovered: Option<(&'static str, f32)> = None;
         for (page, slot_y) in slots {
             let selected = page == self.catalog.page;
-            let rect = [6.0, slot_y, rail_w - 12.0, item_h];
+            let rect = [6.0, slot_y, rail_w - 12.0, tile_h];
             if selected {
                 ui.rounded(rect[0], rect[1], rect[2], rect[3], 10.0, my3_accent());
             }
             ui.icon(
                 page_icon(page),
                 rect[0] + (rect[2] - 19.0) * 0.5,
-                rect[1] + (item_h - 19.0) * 0.5,
+                rect[1] + (tile_h - 19.0) * 0.5,
                 19.0,
                 if selected { my3_on_accent() } else { my3_muted() },
             );
@@ -1612,6 +1623,8 @@ impl Launcher {
             self.draw_news_page(&mut ui, content_x, 58.0 + slide_y, content_w, h);
         } else if page == Page::NexSettings {
             self.draw_nex_settings_page(&mut ui, content_x, 58.0 + slide_y, content_w, h);
+        } else if page == Page::Servers {
+            self.draw_servers_page(&mut ui, content_x, 58.0 + slide_y, content_w, h);
         } else if page == Page::Skins {
             self.wardrobe.draw(
                 &mut ui,
@@ -9655,9 +9668,8 @@ impl Launcher {
         let rows = 4usize.div_ceil(cols) as f32;
         let cards_h = (h * 0.20).clamp(92.0, 136.0);
         let grid_h = cards_h * rows + gap * (rows - 1.0);
-        let strip_h = (h * 0.17).clamp(78.0, 118.0);
         let hero_h = if wide {
-            (h - top_y - grid_h - strip_h - gap * 2.0 - 12.0).clamp(140.0, 430.0)
+            (h - top_y - grid_h - gap - 12.0).clamp(140.0, 430.0)
         } else {
             210.0
         };
@@ -9677,14 +9689,18 @@ impl Launcher {
         }
 
         self.nex_news_row(ui, content_x, y, content_w, grid_h, compact);
-        y += grid_h + gap;
+    }
 
-        // The Indian server list from the earlier design keeps its place below the
-        // cards; it scrolls on its own when the window leaves it room.
-        let left = h - y - 12.0;
-        if left >= 78.0 {
-            self.feather_servers(ui, content_x, y, content_w, left);
-        }
+    /// The Indian server list on a page of its own: the search box the earlier
+    /// design had, then the scrolling rows. The start screen has no room for it
+    /// under the mockup's cards, so the players pill and the hero's arrow open it.
+    fn draw_servers_page(&mut self, ui: &mut Ui, x: f32, top: f32, w: f32, h: f32) {
+        self.nex_page_header(ui, x, top, w, "Servers", "Indian servers, ready to join");
+        let search = [x, top + 46.0, w, 36.0];
+        self.feather_search(ui, search);
+        let list_top = top + 46.0 + 44.0;
+        let list_h = (h - list_top - 10.0).max(90.0);
+        self.feather_servers(ui, x, list_top, w, list_h);
     }
 
     /// The hero card: the backdrop picture, the version title, the modpack chip,
@@ -9764,7 +9780,7 @@ impl Launcher {
             Icon::ArrowRight,
             color::with_alpha(my3_surface_high(), 0.92),
             my3_text(),
-            Action::Play,
+            Action::Page(Page::Servers),
         );
     }
 

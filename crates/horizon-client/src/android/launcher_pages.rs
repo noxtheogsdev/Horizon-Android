@@ -9559,7 +9559,7 @@ impl Launcher {
         let btn_y = y + h - 22.0 - 50.0;
         let launch = [x + pad, btn_y, 168.0, 50.0];
         let accent = my3_accent();
-        ui.rounded(launch[0], launch[1], launch[2], launch[3], 9.0, accent);
+        ui.rounded(launch[0], launch[1], launch[2], launch[3], 8.0, accent);
         ui.text(Face::SemiBold, 14.0, launch[0] + 16.0, launch[1] + 8.0, my3_on_accent(), "LAUNCH NEX");
         let sub = if installed {
             "READY TO LAUNCH".to_owned()
@@ -10072,14 +10072,19 @@ impl Launcher {
             // so the row would otherwise be a guess.
             let name = current.label();
             let name_w = ui.measure(Face::Medium, 10.5, name);
-            ui.text(
-                Face::Medium,
-                10.5,
-                sx - 12.0 - name_w,
-                ry + 1.0,
-                my3_muted(),
-                name,
-            );
+            let label_w = ui.measure(Face::Regular, 12.0, "Background OS");
+            // Only named when it fits between the row's label and the dots, so a
+            // narrow card loses the caption instead of overlapping the text.
+            if sx - 12.0 - name_w > x + pad + label_w + 8.0 {
+                ui.text(
+                    Face::Medium,
+                    10.5,
+                    sx - 12.0 - name_w,
+                    ry + 1.0,
+                    my3_muted(),
+                    name,
+                );
+            }
             for mode in BackgroundOs::ALL {
                 let cy = ry + 6.0 - dot * 0.5;
                 ui.rounded(sx, cy, dot, dot, dot * 0.5, color::hex(mode.dot_rgb(), 255));

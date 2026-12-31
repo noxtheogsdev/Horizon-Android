@@ -1654,7 +1654,7 @@ impl Launcher {
             let title = if self.catalog.downloading_title.is_empty() {
                 "Downloading add-on...".to_owned()
             } else {
-                format!("Installing {}", self.catalog.downloading_title)
+                format!("Installing {}", brand(&self.catalog.downloading_title))
             };
             let sub_left = format!(
                 "Minecraft 26.3 • {} • Profile {}",
@@ -2034,13 +2034,13 @@ impl Launcher {
 
                 // Badge chip ("Built-in • Tap for info")
                 let text_max = (content_w - 190.0).max(80.0);
-                let fitted_title = ui.fit_text(Face::SemiBold, 15.0, title, text_max);
+                let fitted_title = ui.fit_text(Face::SemiBold, 15.0, &brand(title), text_max);
                 let rich_desc = self
                     .catalog
                     .enriched_summaries
                     .get(*id)
                     .map_or(*description, String::as_str);
-                let summary = ui.fit_text(Face::Regular, 12.5, rich_desc, text_max);
+                let summary = ui.fit_text(Face::Regular, 12.5, &brand(rich_desc), text_max);
                 ui.text(
                     Face::SemiBold,
                     15.0,

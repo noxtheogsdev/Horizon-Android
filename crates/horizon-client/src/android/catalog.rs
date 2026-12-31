@@ -2545,7 +2545,9 @@ impl Catalog {
         let game = self.config.game_home(home);
         let mode = self.compiler_mode;
         self.downloading = Some((browser::SourceId::Modrinth, format!("compiler:{q}")));
-        self.downloading_title = format!("horizon-port-pack: {q}");
+        // The progress view prints this as "Installing <title>", so it has to be
+        // product copy: the internal tool id read as a raw internal label there.
+        self.downloading_title = format!("{q} (native port)");
         self.downloading_size_mib = 4.2;
         self.transfer.reset();
         self.paused.store(false, Ordering::Relaxed);

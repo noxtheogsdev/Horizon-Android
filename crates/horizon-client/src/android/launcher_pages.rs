@@ -8468,6 +8468,24 @@ impl Launcher {
             .filter(|server| server_browser::matches(*server, &query))
             .collect();
 
+        // The same search field the Mods and Shaders pages carry: the filter and
+        // the join-by-address row both need a query to be typed somewhere, and the
+        // Play page had lost the one it used to own.
+        let field_h = 36.0;
+        let field = ui.text_field(
+            x,
+            y,
+            w,
+            field_h,
+            "",
+            &self.catalog.server_query,
+            "Search servers or paste an address...",
+            self.catalog.editing == Some("server_search"),
+        );
+        self.targets.push((field, Action::Field("server_search")));
+        let search_h = field_h + 10.0;
+        let y = y + search_h;
+
         let header_h = 26.0;
         let title = "India";
         ui.text(Face::SemiBold, 15.0, x, y, my3_text(), title);
@@ -8589,7 +8607,7 @@ impl Launcher {
         }
 
         let rows_h = (rows.len() as f32 * row_step - row_gap).max(0.0);
-        header_h + join_h + rows_h
+        search_h + header_h + join_h + rows_h
     }
 
     /// One server row: the badge tile, the name, the address, the player count

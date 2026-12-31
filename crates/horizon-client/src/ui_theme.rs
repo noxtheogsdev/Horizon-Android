@@ -4313,20 +4313,27 @@ impl BackgroundOs {
         }
     }
 
-    /// The stops as actually drawn. With the Dark background switch off the
-    /// whole backdrop lifts toward the light, which is what that switch means:
-    /// the cards, strokes and labels above it keep the contrast they were
-    /// designed against, so nothing becomes unreadable.
-    pub fn surface_stops(self, dark: bool) -> (u32, u32, u32) {
-        let (top, mid, bottom) = self.stops();
-        if dark {
-            (top, mid, bottom)
-        } else {
-            (
-                blend_rgb(top, 0xFFFFFF, 0.16),
-                blend_rgb(mid, 0xFFFFFF, 0.16),
-                blend_rgb(bottom, 0xFFFFFF, 0.16),
-            )
+    /// The stops as actually drawn. `Default` follows the active accent, so a
+    /// blue accent tints the page behind the cards as well as the controls on
+    /// them; the other three are the fixed colours and override the accent
+    /// entirely. The cave picture is drawn on top of this and is untouched.
+    pub fn stops_for(self, accent_rgb: u32) -> (u32, u32, u32) {
+        match self {
+            BackgroundOs::Default => (
+                blend_rgb(0x1C172E, accent_rgb, 0.18),
+                blend_rgb(0x1D132C, accent_rgb, 0.22),
+                blend_rgb(0x14121C, accent_rgb, 0.12),
+            ),
+            other => other.stops(),
+        }
+    }
+
+    /// The dot's colour as drawn: `Default` shows the accent-derived backdrop
+    /// it actually paints, so the row never lies about what it will do.
+    pub fn dot_rgb_for(self, accent_rgb: u32) -> u32 {
+        match self {
+            BackgroundOs::Default => self.stops_for(accent_rgb).1,
+            other => other.dot_rgb(),
         }
     }
 

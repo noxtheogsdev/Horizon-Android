@@ -4265,6 +4265,65 @@ pub const THEME_BG_SWATCHES_LIGHT: [(u32, &str, &str); 6] = [
     (0xF4F5F7, "#F4F5F7", "Pure Alabaster"),
 ];
 
+/// The launcher's own background, picked on its own row beside the accent.
+/// It is deliberately independent of the accent: changing one never touches the
+/// other, and the cave picture in the hero card is drawn on top of it either
+/// way, so it is never recoloured, cropped or replaced.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BackgroundOs {
+    /// The launcher's original purple-navy backdrop.
+    #[default]
+    Default,
+    /// Genuinely black, not a dark grey.
+    PureBlack,
+    /// One neutral grey, the same at every stop.
+    Grey,
+    /// One purple, the same at every stop.
+    Purple,
+}
+
+impl BackgroundOs {
+    /// The four dots on the row, in the order they are drawn.
+    pub const ALL: [BackgroundOs; 4] = [
+        BackgroundOs::PureBlack,
+        BackgroundOs::Grey,
+        BackgroundOs::Purple,
+        BackgroundOs::Default,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BackgroundOs::Default => "Default",
+            BackgroundOs::PureBlack => "Pure Black",
+            BackgroundOs::Grey => "Grey",
+            BackgroundOs::Purple => "Purple",
+        }
+    }
+
+    /// `(top, middle, bottom)` of the window backdrop. The middle stop sits at
+    /// the same place the original gradient put it, so the cards, the rail and
+    /// the hero keep the framing they were laid out against.
+    pub fn stops(self) -> (u32, u32, u32) {
+        match self {
+            BackgroundOs::Default => (0x1C172E, 0x1D132C, 0x14121C),
+            BackgroundOs::PureBlack => (0x000000, 0x000000, 0x000000),
+            BackgroundOs::Grey => (0x24252A, 0x24252A, 0x24252A),
+            BackgroundOs::Purple => (0x2A1A4E, 0x2A1A4E, 0x2A1A4E),
+        }
+    }
+
+    /// The colour of the dot that stands for this mode on the row.
+    pub fn dot_rgb(self) -> u32 {
+        match self {
+            BackgroundOs::Default => 0x1C172E,
+            BackgroundOs::PureBlack => 0x000000,
+            BackgroundOs::Grey => 0x24252A,
+            BackgroundOs::Purple => 0x2A1A4E,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct LauncherThemeConfig {
@@ -4280,6 +4339,9 @@ pub struct LauncherThemeConfig {
     pub gradient_end_hex: String,
     pub gradient_mid_pos: f32,
     pub use_three_stops: bool,
+    /// The launcher's main background surface. Stored with the theme but not
+    /// derived from it, so the two rows stay independent.
+    pub background_os: BackgroundOs,
 }
 
 impl Default for LauncherThemeConfig {
@@ -4297,6 +4359,7 @@ impl Default for LauncherThemeConfig {
             gradient_end_hex: "#0C1512".into(),
             gradient_mid_pos: 0.50,
             use_three_stops: true,
+            background_os: BackgroundOs::Default,
         }
     }
 }

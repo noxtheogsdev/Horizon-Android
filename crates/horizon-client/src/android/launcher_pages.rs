@@ -8975,8 +8975,12 @@ impl Launcher {
         ui.rounded(x, y, w, banner_h, 12.0, my3_accent_soft());
         ui.fill(x + 1.5, y + banner_h - 2.0, w - 3.0, 1.5, nex_primary());
 
+        // The pack name is a file name with its extension stripped, so it can
+        // still spell the old name. Branded once here, at the source, so both
+        // places this card draws it - the banner and the body - are covered and a
+        // future draw site cannot miss it.
         let (name, installed) = match packs.first() {
-            Some((title, enabled)) => (title.clone(), *enabled),
+            Some((title, enabled)) => (brand(title).into_owned(), *enabled),
             None => ("Nex Shaders".to_owned(), false),
         };
         let title_size = if banner_h > 110.0 { 20.0 } else { 15.0 };

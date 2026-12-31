@@ -9138,17 +9138,17 @@ impl Launcher {
             self.list_view_x = None;
         }
         // The field sits below the fold at every scale, so tapping it and raising
-        // the keyboard would leave it hidden. Reveal it with the same helper the
-        // gamepad focus uses, against the band above the keyboard.
-        if self.catalog.editing == Some("server_search")
-            && let Some(top) = ime_top_dp
-        {
-            let field = [content_x, list_y, content_w, 46.0];
-            self.catalog.scroll = super::gesture::reveal(
-                self.catalog.scroll,
-                field,
-                [top_y, top.min(h) - 8.0, max_scroll],
-            );
+        // the keyboard would leave it hidden. Put it at the top of the band once,
+        // when it takes focus, so the header, the rows and the join row fill the
+        // space below it; doing it every frame would fight a drag.
+        if self.catalog.editing == Some("server_search") {
+            if !self.search_revealed {
+                let field_offset = list_y + scroll - top_y;
+                self.catalog.scroll = field_offset.clamp(0.0, max_scroll);
+                self.search_revealed = true;
+            }
+        } else {
+            self.search_revealed = false;
         }
         let mut index = targets_before;
         while index < self.targets.len() {

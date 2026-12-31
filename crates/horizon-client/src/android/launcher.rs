@@ -73,6 +73,9 @@ pub(super) struct Launcher {
     /// this frame, so a drag that starts beside the list leaves it alone. `None`
     /// for a list that spans the screen.
     list_view_x: Option<[f32; 2]>,
+    /// Whether the Play page has already scrolled its server search into view for
+    /// the current focus, so the reveal runs once and does not fight a drag.
+    search_revealed: bool,
     /// A fling still running after the finger lifted off a list.
     fling: Option<gesture::Fling>,
     /// How fast the current drag is moving, for the fling it may start.
@@ -305,6 +308,7 @@ impl Launcher {
             list_targets: vec![],
             list_view: None,
             list_view_x: None,
+            search_revealed: false,
             fling: None,
             velocity: gesture::Velocity::new(),
             pending_focus: None,

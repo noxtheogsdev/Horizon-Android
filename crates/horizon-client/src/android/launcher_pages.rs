@@ -9539,8 +9539,8 @@ impl Launcher {
         // The card row, then a strip under it for the Indian server list that the
         // earlier design shipped with. The list is a shipped feature, so it gets
         // its room first and the hero takes whatever is left.
-        let cols = if content_w >= 620.0 { 4 } else { 2 };
-        let rows = 4usize.div_ceil(cols) as f32;
+        let cols = if content_w >= 620.0 { 5 } else { 2 };
+        let rows = 5usize.div_ceil(cols) as f32;
         let cards_h = (h * 0.20).clamp(92.0, 136.0);
         let grid_h = cards_h * rows + gap * (rows - 1.0);
         let hero_h = if wide {
@@ -9731,16 +9731,21 @@ impl Launcher {
             .push(([out[0] - 8.0, out[1] - 4.0, out[2] + 16.0, 26.0], Action::AskLogOut));
     }
 
-    /// The four news cards under the hero.
+    /// The cards under the hero: the news card, then one door per content page,
+    /// then cosmetics. Resource packs lost its door when the rail was cut to four
+    /// items, so it has a card here the way mods and shaders do.
     fn nex_news_row(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, _compact: bool) {
-        let cards: [(&str, &str, Action); 4] = [
+        let cards: [(&str, &str, Action); 5] = [
             ("Run 28 is out", "Nex menus everywhere", Action::OpenNews),
             ("47 shader packs", "Tap Install to activate", Action::Page(Page::Shaders)),
+            ("Resource packs", "Tap to browse", Action::Page(Page::Packs)),
             ("4 mods ready", "Zoom, minimap, recipes", Action::Page(Page::Mods)),
             ("New cosmetics", "For Nex users", Action::QuickCosmetics),
         ];
         let gap = 12.0;
-        let cols = if w >= 620.0 { 4 } else { 2 };
+        // Five across on a wide screen keeps this row one card tall, so the hero
+        // above it keeps the height it had with four cards.
+        let cols = if w >= 620.0 { 5 } else { 2 };
         let rows = cards.len().div_ceil(cols);
         let cw = (w - gap * (cols as f32 - 1.0)) / cols as f32;
         let ch = if rows > 1 { (h - gap * (rows as f32 - 1.0)) / rows as f32 } else { h };

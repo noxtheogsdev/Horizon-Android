@@ -4313,6 +4313,23 @@ impl BackgroundOs {
         }
     }
 
+    /// The stops as actually drawn. With the Dark background switch off the
+    /// whole backdrop lifts toward the light, which is what that switch means:
+    /// the cards, strokes and labels above it keep the contrast they were
+    /// designed against, so nothing becomes unreadable.
+    pub fn surface_stops(self, dark: bool) -> (u32, u32, u32) {
+        let (top, mid, bottom) = self.stops();
+        if dark {
+            (top, mid, bottom)
+        } else {
+            (
+                blend_rgb(top, 0xFFFFFF, 0.16),
+                blend_rgb(mid, 0xFFFFFF, 0.16),
+                blend_rgb(bottom, 0xFFFFFF, 0.16),
+            )
+        }
+    }
+
     /// The colour of the dot that stands for this mode on the row.
     pub fn dot_rgb(self) -> u32 {
         match self {

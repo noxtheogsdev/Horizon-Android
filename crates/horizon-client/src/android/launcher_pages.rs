@@ -45,13 +45,17 @@ fn my3_surface_high() -> u32 {
 fn my3_border() -> u32 {
     color::with_alpha(horizon_client::ui_theme::active_theme().border, 0.88)
 }
+/// The informational accent on the tool pages (badges, hint lines, the project
+/// dialog's meta line). It used to be a fixed sky blue that ignored the theme;
+/// it now follows the same accent as everything else, with the tinted plate it
+/// sits on following it too.
 #[inline]
 fn mc_diamond_accent() -> u32 {
-    color::hex(0x38BDF8, 255)
+    my3_accent()
 }
 #[inline]
 fn mc_diamond_soft() -> u32 {
-    color::hex(0x0E2C3E, 242)
+    my3_accent_soft()
 }
 #[inline]
 fn my3_nav_active() -> u32 {
@@ -282,6 +286,10 @@ impl AnimState {
             || self.sub_tab_t < 0.99
             || self.toast_anim < 0.99
             || (self.modal_anim > 0.01 && self.modal_anim < 0.99)
+            || (self.social_t > 0.004 && self.social_t < 0.996)
+            || (self.notes_t > 0.004 && self.notes_t < 0.996)
+            || (self.quick_t > 0.004 && self.quick_t < 0.996)
+            || (self.logout_t > 0.004 && self.logout_t < 0.996)
             || self.theme_pulse < 0.99
             || self.section_expand.iter().any(|v| *v > 0.01 && *v < 0.99)
             || self.switches.values().any(|v| *v > 0.005 && *v < 0.995)
@@ -466,6 +474,7 @@ pub(super) enum Action {
     ToggleGradientThreeStops,
     StepGradientMidPos(i8),
     SelectAccentSwatch(u32),
+    SelectBackgroundOs(horizon_client::ui_theme::BackgroundOs),
     SelectBgSwatch(u32),
     SelectGradStartSwatch(u32),
     SelectGradEndSwatch(u32),
@@ -904,10 +913,12 @@ fn draw_sun_glyph(ui: &mut Ui, cx: f32, cy: f32, r: f32, color: u32) {
     }
 }
 
-/// The mockup's own colours: the purple primary, a neutral dark secondary, and
-/// near-black panels. They stay put whatever theme is picked.
+/// The one primary the whole launcher draws with: whatever accent the user
+/// picked on the Theme row. Every accent-coloured stroke, fill, icon, badge and
+/// indicator reads this, so picking a new accent repaints the launcher instead
+/// of leaving pieces of the old one behind.
 fn nex_primary() -> u32 {
-    color::hex(0x7C3AED, 255)
+    my3_accent()
 }
 
 fn nex_secondary() -> u32 {
@@ -1437,17 +1448,20 @@ impl Launcher {
                 None => self.fling = None,
             }
         }
-        // The window floats on the plain purple-navy backdrop of the reference:
-        // #1C172E at the top, #1D132C through the middle, #14121C at the bottom.
+        // The window backdrop: the launcher's main background surface, chosen on
+        // the Background OS row. Default is the reference's purple-navy gradient;
+        // the other three are one flat colour each. Everything else (cards, the
+        // rail, the hero picture) is drawn on top of it and is not touched.
+        let (bg_top, bg_mid, bg_bottom) = self.catalog.config.theme.background_os.stops();
         ui.fill_gradient(
             0.0,
             0.0,
             w,
             h,
             horizon_client::ui_theme::GradientDirection::Vertical,
-            color::hex(0x1C172E, 255),
-            color::hex(0x14121C, 255),
-            Some((0.62, color::hex(0x1D132C, 255))),
+            color::hex(bg_top, 255),
+            color::hex(bg_bottom, 255),
+            Some((0.62, color::hex(bg_mid, 255))),
             24,
         );
 
@@ -1478,13 +1492,13 @@ impl Launcher {
         let pw2 = ui.measure(Face::Medium, 11.0, premium) + 46.0;
         if bx + pw2 < w - 150.0 {
             let p2 = [bx, bar_y, pw2, 28.0];
-            ui.rounded(p2[0], p2[1], p2[2], p2[3], 14.0, color::with_alpha(color::hex(0x7C3AED, 255), 0.20));
-            ui.stroke_rounded(p2[0], p2[1], p2[2], p2[3], 14.0, 1.0, color::with_alpha(color::hex(0x8B5CF6, 255), 0.60));
+            ui.rounded(p2[0], p2[1], p2[2], p2[3], 14.0, color::with_alpha(my3_accent(), 0.20));
+            ui.stroke_rounded(p2[0], p2[1], p2[2], p2[3], 14.0, 1.0, color::with_alpha(my3_accent(), 0.60));
             let sx = p2[0] + 16.0;
             let sy = p2[1] + 14.0;
-            ui.fill(sx - 1.0, sy - 5.0, 2.0, 10.0, color::hex(0xE879F9, 255));
-            ui.fill(sx - 5.0, sy - 1.0, 10.0, 2.0, color::hex(0xE879F9, 255));
-            ui.text(Face::Medium, 11.0, p2[0] + 30.0, p2[1] + 8.0, color::hex(0xF5D0FE, 255), premium);
+            ui.fill(sx - 1.0, sy - 5.0, 2.0, 10.0, my3_accent());
+            ui.fill(sx - 5.0, sy - 1.0, 10.0, 2.0, my3_accent());
+            ui.text(Face::Medium, 11.0, p2[0] + 30.0, p2[1] + 8.0, my3_text(), premium);
             self.targets.push((p2, Action::Account));
         }
         // The bells with their badges, then the window buttons.
@@ -2107,13 +2121,13 @@ impl Launcher {
                 }
 
                 let text_max = (content_w - 190.0).max(80.0);
-                let title = ui.fit_text(Face::SemiBold, 15.0, &p.title, text_max);
+                let title = ui.fit_text(Face::SemiBold, 15.0, &brand(&p.title), text_max);
                 let rich_summary = self
                     .catalog
                     .enriched_summaries
                     .get(&p.id)
                     .map_or(p.summary.as_str(), String::as_str);
-                let summary = ui.fit_text(Face::Regular, 12.5, rich_summary, text_max);
+                let summary = ui.fit_text(Face::Regular, 12.5, &brand(rich_summary), text_max);
                 ui.text(
                     Face::SemiBold,
                     15.0,
@@ -2417,33 +2431,61 @@ impl Launcher {
         self.anim.notes_t = step(self.anim.notes_t, self.notifications);
         self.anim.quick_t = step(self.anim.quick_t, self.quick_menu);
         self.anim.logout_t = step(self.anim.logout_t, self.logout_confirm);
+        // A closing panel keeps being drawn until its own value reaches zero,
+        // but it stops taking taps the moment it starts to leave: the controls
+        // it added are dropped, so a fading menu can never swallow a tap or
+        // block the screen it is fading off.
         if self.anim.social_t > 0.01 {
             self.list_targets.clear();
             self.list_view = None;
-            if !self.social_menu {
+            let closing = !self.social_menu;
+            if !closing {
                 self.targets.clear();
             }
+            let mark = self.targets.len();
             self.draw_social_menu(&mut ui, w, h);
+            if closing {
+                self.targets.truncate(mark);
+            }
         }
         if self.anim.notes_t > 0.01 {
             self.list_targets.clear();
             self.list_view = None;
-            if !self.notifications {
+            let closing = !self.notifications;
+            if !closing {
                 self.targets.clear();
             }
+            let mark = self.targets.len();
             self.draw_notifications(&mut ui, w, h);
+            if closing {
+                self.targets.truncate(mark);
+            }
         }
         if self.anim.quick_t > 0.01 {
-            self.targets.clear();
             self.list_targets.clear();
             self.list_view = None;
+            let closing = !self.quick_menu;
+            if !closing {
+                self.targets.clear();
+            }
+            let mark = self.targets.len();
             self.draw_quick_menu(&mut ui, w, h);
+            if closing {
+                self.targets.truncate(mark);
+            }
         }
         if self.anim.logout_t > 0.01 {
-            self.targets.clear();
             self.list_targets.clear();
             self.list_view = None;
+            let closing = !self.logout_confirm;
+            if !closing {
+                self.targets.clear();
+            }
+            let mark = self.targets.len();
             self.draw_logout_confirm(&mut ui, w, h);
+            if closing {
+                self.targets.truncate(mark);
+            }
         }
         // The pressed state: a light wash and one accent outline on the control's
         // own rect. The rect never moves or scales while the finger is down, and
@@ -4396,7 +4438,7 @@ impl Launcher {
         );
 
         let title_max = (mw - 156.0).max(100.0);
-        let fitted_title = ui.fit_text(Face::SemiBold, 19.0, &modal.project.title, title_max);
+        let fitted_title = ui.fit_text(Face::SemiBold, 19.0, &brand(&modal.project.title), title_max);
         ui.text(
             Face::SemiBold,
             19.0,
@@ -4406,7 +4448,7 @@ impl Launcher {
             &fitted_title,
         );
 
-        let mut meta_parts = vec![format!("by {}", modal.author)];
+        let mut meta_parts = vec![format!("by {}", brand(&modal.author))];
         if modal.downloads > 0 {
             meta_parts.push(format!("{} downloads", format_downloads(modal.downloads)));
         }
@@ -4437,7 +4479,7 @@ impl Launcher {
         let inner_w = mw - 36.0;
 
         let desc_lines =
-            wrap_text_lines(ui, Face::Regular, 13.2, &modal.description, inner_w - 8.0);
+            wrap_text_lines(ui, Face::Regular, 13.2, &brand(&modal.description), inner_w - 8.0);
         let desc_h = (desc_lines.len() as f32 * 19.5).max(24.0);
         let gallery_h = if modal.screenshots.is_empty() {
             0.0
@@ -7623,6 +7665,13 @@ impl Launcher {
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
             }
+            Some(Action::SelectBackgroundOs(mode)) => {
+                // Its own row and its own field: the accent is left exactly as
+                // it was, and the cave picture is untouched.
+                self.catalog.config.theme.background_os = mode;
+                self.anim.trigger_theme_pulse();
+                self.catalog.config.save(&self.home)?;
+            }
             Some(Action::SelectBgSwatch(rgb)) => {
                 self.catalog.config.theme.custom_bg_hex =
                     horizon_client::ui_theme::format_hex_color(rgb);
@@ -9063,6 +9112,24 @@ fn format_downloads(n: u64) -> String {
     }
 }
 
+/// Catalog titles, summaries and descriptions come from the registry's static
+/// JSON, which still spells the old name. The stored data is left exactly as it
+/// arrives; only what is drawn is renamed, so every listing reads NEX.
+fn brand(s: &str) -> std::borrow::Cow<'_, str> {
+    if s.contains("Horizon") {
+        std::borrow::Cow::Owned(s.replace("Horizon", "NEX"))
+    } else {
+        std::borrow::Cow::Borrowed(s)
+    }
+}
+
+/// A panel's own fade: every colour it draws is multiplied by the same `t`, so
+/// the whole menu leaves as one piece instead of each child animating on its
+/// own and the overlay vanishing before the exit has finished.
+fn faded(c: u32, t: f32) -> u32 {
+    color::with_alpha(c, t.clamp(0.0, 1.0))
+}
+
 fn capitalize(s: &str) -> String {
     let mut chars = s.chars();
     match chars.next() {
@@ -9541,7 +9608,7 @@ impl Launcher {
             [inner_x, cy, manage_w, 32.0],
             "Manage Account",
             nex_primary(),
-            color::hex(0xFFFFFF, 255),
+            my3_on_accent(),
             Action::Page(Page::Account),
         );
         nex_icon_button(
@@ -9550,7 +9617,7 @@ impl Launcher {
             [inner_x + manage_w + 8.0, cy, 34.0, 32.0],
             Icon::Settings,
             nex_primary(),
-            color::hex(0xFFFFFF, 255),
+            my3_on_accent(),
             Action::AccountQuickMenu,
         );
         cy += 40.0;
@@ -9600,7 +9667,7 @@ impl Launcher {
             ui.text_clipped(Face::SemiBold, 13.0, cx + 14.0, cy + ch - 42.0, cw - 60.0, my3_text(), title);
             ui.text_clipped(Face::Regular, 10.5, cx + 14.0, cy + ch - 22.0, cw - 60.0, my3_muted(), sub);
             let arrow = [cx + cw - 40.0, cy + ch - 40.0, 26.0, 26.0];
-            ui.rounded(arrow[0], arrow[1], arrow[2], arrow[3], 7.0, color::with_alpha(color::hex(0x7C3AED, 255), 0.30));
+            ui.rounded(arrow[0], arrow[1], arrow[2], arrow[3], 7.0, color::with_alpha(my3_accent(), 0.30));
             ui.icon(Icon::ArrowRight, arrow[0] + 6.0, arrow[1] + 6.0, 14.0, color::hex(0xD8C7FF, 255));
             self.targets.push((rect, action));
         }
@@ -9653,7 +9720,7 @@ impl Launcher {
         ui.text_clipped(Face::Regular, 11.0, text_x, body_y + 56.0, left_w - pad * 2.0 - avatar - 20.0, my3_muted(), &email);
         let chip_w = ui.measure(Face::Medium, 9.0, "PREMIUM") + 16.0;
         let chip = [text_x, body_y + 74.0, chip_w, 18.0];
-        ui.rounded(chip[0], chip[1], chip[2], chip[3], 4.0, color::with_alpha(color::hex(0x8B5CF6, 255), 0.35));
+        ui.rounded(chip[0], chip[1], chip[2], chip[3], 4.0, color::with_alpha(my3_accent(), 0.35));
         ui.centered_fit(Face::Medium, 9.0, chip, color::hex(0xD8C7FF, 255), "PREMIUM");
 
         let rows = [
@@ -9676,8 +9743,8 @@ impl Launcher {
             &mut self.targets,
             [x + pad, btn_y, left_w - pad * 2.0, 32.0],
             "Change Skin",
-            color::hex(0x7C3AED, 255),
-            color::hex(0xFFFFFF, 255),
+            my3_accent(),
+            my3_on_accent(),
             Action::Page(Page::Skins),
         );
         nex_button(
@@ -9781,8 +9848,8 @@ impl Launcher {
     fn draw_friends_page(&mut self, ui: &mut Ui, x: f32, top: f32, w: f32, h: f32) {
         self.nex_page_header(ui, x, top, w, "Your Friends", "12 friends · 4 online now");
         let add = [x + w - 72.0, top + 1.0, 72.0, 30.0];
-        ui.rounded(add[0], add[1], add[2], add[3], 8.0, color::hex(0x7C3AED, 255));
-        ui.centered_fit(Face::Medium, 11.5, add, color::hex(0xFFFFFF, 255), "+ Add Friend");
+        ui.rounded(add[0], add[1], add[2], add[3], 8.0, my3_accent());
+        ui.centered_fit(Face::Medium, 11.5, add, my3_on_accent(), "+ Add Friend");
         self.targets.push((add, Action::AddFriend));
 
         let mut y = top + 52.0;
@@ -9800,9 +9867,9 @@ impl Launcher {
             let tw = ui.measure(Face::Medium, 11.0, label) + 24.0;
             let active = self.friends_tab == tab;
             let rect = [tx, y, tw, 26.0];
-            ui.rounded(rect[0], rect[1], rect[2], rect[3], 6.0, if active { color::with_alpha(color::hex(0x7C3AED, 255), 0.35) } else { nex_secondary() });
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 6.0, if active { color::with_alpha(my3_accent(), 0.35) } else { nex_secondary() });
             if active {
-                ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 6.0, 1.0, color::hex(0x8B5CF6, 255));
+                ui.stroke_rounded(rect[0], rect[1], rect[2], rect[3], 6.0, 1.0, my3_accent());
             }
             ui.centered_fit(Face::Medium, 11.0, rect, if active { my3_text() } else { my3_muted() }, label);
             self.targets.push((rect, Action::FriendsTab(tab)));
@@ -9845,7 +9912,7 @@ impl Launcher {
             if !action_label.is_empty() {
                 let bw = ui.measure(Face::Medium, 10.5, action_label) + 24.0;
                 let b = [x + 148.0, ry + (row_h - 24.0) * 0.5, bw, 24.0];
-                ui.rounded(b[0], b[1], b[2], b[3], 6.0, color::with_alpha(color::hex(0x7C3AED, 255), 0.30));
+                ui.rounded(b[0], b[1], b[2], b[3], 6.0, color::with_alpha(my3_accent(), 0.30));
                 ui.centered_fit(Face::Medium, 10.5, b, my3_text(), action_label);
                 self.targets.push((b, Action::FriendAction(i)));
             }
@@ -9887,8 +9954,8 @@ impl Launcher {
             &mut self.targets,
             [x, btn_y, 168.0, 34.0],
             "Update Now",
-            color::hex(0x7C3AED, 255),
-            color::hex(0xFFFFFF, 255),
+            my3_accent(),
+            my3_on_accent(),
             Action::NewsUpdate,
         );
         nex_button(
@@ -9911,7 +9978,7 @@ impl Launcher {
         let right_w = w - left_w - gap;
         let body_y = top + 52.0;
         let pad = 16.0;
-        let body_h = (h - body_y - 12.0).max(220.0);
+        let body_h = (h - body_y - 12.0).max(250.0);
 
         // ---- appearance
         ui.rounded(x, body_y, left_w, body_h, 12.0, nex_card());
@@ -9981,7 +10048,66 @@ impl Launcher {
                 sx += dot + gap;
             }
         }
-        ry += 40.0;
+        ry += 38.0;
+
+        // Background OS: the launcher's own background, four dots in the same
+        // design as the Theme row, on its own field. Picking one here leaves the
+        // accent exactly as it is and never touches the cave picture.
+        {
+            use horizon_client::ui_theme::BackgroundOs;
+            let current = self.catalog.config.theme.background_os;
+            ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), "Background OS");
+            let dot = 16.0;
+            let gap = 12.0;
+            let edge = x + pad + rw - 14.0;
+            let count = BackgroundOs::ALL.len() as f32;
+            let group = count * dot + (count - 1.0) * gap;
+            let mut sx = edge - group;
+            // The chosen mode is named beside the dots: two of the four are dark,
+            // so the row would otherwise be a guess.
+            let name = current.label();
+            let name_w = ui.measure(Face::Medium, 10.5, name);
+            ui.text(
+                Face::Medium,
+                10.5,
+                sx - 12.0 - name_w,
+                ry + 1.0,
+                my3_muted(),
+                name,
+            );
+            for mode in BackgroundOs::ALL {
+                let cy = ry + 6.0 - dot * 0.5;
+                ui.rounded(sx, cy, dot, dot, dot * 0.5, color::hex(mode.dot_rgb(), 255));
+                // The same hairline rim the Theme row uses, so black and the dark
+                // purple stay legible on the card.
+                ui.stroke_rounded(
+                    sx,
+                    cy,
+                    dot,
+                    dot,
+                    dot * 0.5,
+                    1.0,
+                    color::with_alpha(color::hex(0xFFFFFF, 255), 0.22),
+                );
+                if current == mode {
+                    ui.stroke_rounded(
+                        sx - 3.0,
+                        cy - 3.0,
+                        dot + 6.0,
+                        dot + 6.0,
+                        (dot + 6.0) * 0.5,
+                        1.6,
+                        color::hex(0xFFFFFF, 235),
+                    );
+                }
+                self.targets.push((
+                    [sx - 6.0, ry - 8.0, dot + 12.0, 32.0],
+                    Action::SelectBackgroundOs(mode),
+                ));
+                sx += dot + gap;
+            }
+        }
+        ry += 38.0;
 
         ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), "GUI scale");
         let mut slider_w = (rw * 0.5).max(80.0);
@@ -10006,8 +10132,8 @@ impl Launcher {
             self.catalog.config.ui_scale_percent.clamp(85, 130)
         };
         let frac = ((pct as f32 - 85.0) / 45.0).clamp(0.0, 1.0);
-        ui.rounded(slider_x, ry + 6.0, slider_w * frac.max(0.04), 4.0, 2.0, color::hex(0x8B5CF6, 255));
-        ui.rounded(slider_x + slider_w * frac - 6.0, ry + 2.0, 12.0, 12.0, 6.0, color::hex(0xFFFFFF, 255));
+        ui.rounded(slider_x, ry + 6.0, slider_w * frac.max(0.04), 4.0, 2.0, my3_accent());
+        ui.rounded(slider_x + slider_w * frac - 6.0, ry + 2.0, 12.0, 12.0, 6.0, my3_on_accent());
         let scale_label = format!("{pct}%");
         ui.text(Face::Regular, 11.0, slider_x + slider_w + 12.0, ry + 2.0, my3_text(), &scale_label);
         // A real slider: the touch that lands on the track sets the value and
@@ -10015,7 +10141,7 @@ impl Launcher {
         if let Some(c) = ui.clip_rect([slider_x - 12.0, ry - 6.0, slider_w + 24.0, 30.0]) {
             SLIDER_TRACK_TARGETS.with(|t| t.borrow_mut().push((c, Action::UiScale, slider_x, slider_w)));
         }
-        ry += 40.0;
+        ry += 38.0;
 
         // The account card carries no character, so it has no toggle either.
         for (label, on, action) in [(
@@ -10026,12 +10152,12 @@ impl Launcher {
             ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), label);
             let tw = 38.0;
             let tx = x + pad + rw - tw;
-            ui.rounded(tx, ry - 4.0, tw, 20.0, 10.0, if on { color::hex(0x7C3AED, 255) } else { color::with_alpha(my3_text(), 0.18) });
+            ui.rounded(tx, ry - 4.0, tw, 20.0, 10.0, if on { my3_accent() } else { color::with_alpha(my3_text(), 0.18) });
             let knob = 14.0;
             let kx = if on { tx + tw - knob - 3.0 } else { tx + 3.0 };
-            ui.rounded(kx, ry - 1.0, knob, knob, knob * 0.5, color::hex(0xFFFFFF, 255));
+            ui.rounded(kx, ry - 1.0, knob, knob, knob * 0.5, if on { my3_on_accent() } else { color::hex(0xFFFFFF, 255) });
             self.targets.push(([tx - 4.0, ry - 8.0, tw + 8.0, 28.0], action));
-            ry += 38.0;
+            ry += 36.0;
         }
 
         // The full settings screen keeps its door here, at the foot of the card.
@@ -10094,18 +10220,41 @@ impl Launcher {
             ("Settings", Icon::Settings, Action::QuickSettings),
             ("Help", Icon::FileText, Action::QuickHelp),
         ];
-        let row_h = 38.0;
+        // One size, one position: the panel never re-lays itself out on the way
+        // out, it slides a few dp and fades as a whole.
+        let row_h = 40.0;
         let menu_h = row_h * items.len() as f32 + 12.0;
-        let menu_w = 190.0 * (0.94 + 0.06 * t);
+        let menu_w = 196.0;
         let x = (w - menu_w - 40.0).max(12.0);
         let y = ((h - menu_h) * 0.5).max(60.0) + (1.0 - t) * 6.0;
-        ui.rounded(x, y, menu_w, menu_h, 12.0, nex_secondary());
-        ui.stroke_rounded(x, y, menu_w, menu_h, 12.0, 1.2, color::with_alpha(nex_primary(), 0.45));
+        ui.rounded(x, y, menu_w, menu_h, 12.0, faded(nex_secondary(), t));
+        ui.stroke_rounded(
+            x,
+            y,
+            menu_w,
+            menu_h,
+            12.0,
+            1.2,
+            faded(color::with_alpha(nex_primary(), 0.45), t),
+        );
         for (i, (label, icon, action)) in items.into_iter().enumerate() {
             let ry = y + 6.0 + i as f32 * row_h;
             let rect = [x + 6.0, ry, menu_w - 12.0, row_h - 2.0];
-            ui.icon(icon, rect[0] + 8.0, rect[1] + (row_h - 15.0) * 0.5, 15.0, nex_primary());
-            ui.text(Face::Medium, 12.0, rect[0] + 32.0, rect[1] + 9.0, my3_text(), label);
+            ui.icon(
+                icon,
+                rect[0] + 10.0,
+                rect[1] + (row_h - 15.0) * 0.5,
+                15.0,
+                faded(nex_primary(), t),
+            );
+            ui.text(
+                Face::Medium,
+                12.0,
+                rect[0] + 34.0,
+                rect[1] + 10.0,
+                faded(my3_text(), t),
+                label,
+            );
             self.targets.push((rect, action));
         }
         // Any tap outside the menu closes it.
@@ -10115,7 +10264,7 @@ impl Launcher {
     /// The links under the social row: X, YouTube, Instagram, Support, Telegram.
     fn draw_social_menu(&mut self, ui: &mut Ui, w: f32, h: f32) {
         let t = self.anim.social_t.clamp(0.0, 1.0);
-        let panel_w = 196.0 * (0.97 + 0.03 * t);
+        let panel_w = 196.0;
         let x = 70.0;
         let y = 44.0 + (1.0 - t) * 4.0;
         let row_h = 34.0;
@@ -10130,18 +10279,25 @@ impl Launcher {
             [0.0, y + panel_h, w, (h - y - panel_h).max(0.0)],
             Action::CloseSocialMenu,
         ));
-        ui.rounded(x, y, panel_w, panel_h, 12.0, nex_secondary());
-        ui.stroke_rounded(x, y, panel_w, panel_h, 12.0, 1.2, nex_border());
+        ui.rounded(x, y, panel_w, panel_h, 12.0, faded(nex_secondary(), t));
+        ui.stroke_rounded(x, y, panel_w, panel_h, 12.0, 1.2, faded(nex_border(), t));
         for (i, (label, _url)) in items.iter().enumerate() {
             let ry = y + 6.0 + i as f32 * row_h;
             let rect = [x + 6.0, ry, panel_w - 12.0, row_h - 2.0];
-            ui.text(Face::Medium, 12.0, rect[0] + 12.0, rect[1] + 9.0, my3_text(), label);
+            ui.text(
+                Face::Medium,
+                12.0,
+                rect[0] + 12.0,
+                rect[1] + 9.0,
+                faded(my3_text(), t),
+                label,
+            );
             ui.icon(
                 Icon::ArrowRight,
                 rect[0] + rect[2] - 22.0,
                 rect[1] + (row_h - 13.0) * 0.5,
                 13.0,
-                my3_muted(),
+                faded(my3_muted(), t),
             );
             self.targets.push((rect, Action::SocialLink(i as u8)));
         }
@@ -10212,64 +10368,154 @@ impl Launcher {
     /// The notifications dropdown: updates, activity, and the two footer actions.
     fn draw_notifications(&mut self, ui: &mut Ui, w: f32, h: f32) {
         let t = self.anim.notes_t.clamp(0.0, 1.0);
-        let panel_w = (w - 32.0).min(320.0) * (0.97 + 0.03 * t);
+        let panel_w = (w - 32.0).min(340.0);
         let x = (w - panel_w - 12.0).max(8.0);
         let y = 46.0 + (1.0 - t) * 4.0;
-        let row_h = 44.0;
-        let head_h = 30.0;
+        let pad = 16.0;
+        let text_w = panel_w - pad * 2.0;
+        let head_h = 38.0;
+        let foot_h = 46.0;
         let cleared = self.notifications_cleared;
         let rows: [(&str, &str, &str); 4] = [
             ("UPDATE", "Run 28 is out", "Nex menus everywhere"),
             ("UPDATE", "47 shader packs", "Tap Install to activate"),
-            ("ACTIVITY", "259 Nex mods available", "10 per page, tap Install to enable"),
+            (
+                "ACTIVITY",
+                "259 Nex mods available",
+                "10 per page, tap Install to enable",
+            ),
             ("ACTIVITY", "Your Friends", "4 of 12 online now"),
         ];
-        let shown = if cleared { 0 } else { rows.len() };
-        let body_h = if cleared { 56.0 } else { shown as f32 * row_h };
-        let panel_h = head_h + body_h + 44.0;
+        // Lay the rows out before drawing anything: the panel's height comes
+        // from the wrapped text, so a long line grows its row instead of being
+        // clipped, and the exit animation has a size that never changes.
+        let mut laid: Vec<(&str, Vec<String>, Vec<String>)> = Vec::new();
+        if !cleared {
+            for (kind, title, sub) in rows {
+                laid.push((
+                    kind,
+                    wrap_text_lines(ui, Face::SemiBold, 12.5, title, text_w),
+                    wrap_text_lines(ui, Face::Regular, 11.0, sub, text_w),
+                ));
+            }
+        }
+        let heights: Vec<f32> = laid
+            .iter()
+            .map(|(_, title, sub)| {
+                (12.0 + title.len() as f32 * 15.0 + sub.len() as f32 * 13.5 + 12.0).max(48.0)
+            })
+            .collect();
+        let body_h = if cleared {
+            48.0
+        } else {
+            heights.iter().sum::<f32>()
+        };
+        let panel_h = head_h + body_h + foot_h;
         // A tap anywhere outside closes the panel.
         self.targets.push(([0.0, 0.0, x, h], Action::CloseNotifications));
         self.targets.push((
             [x + panel_w, 0.0, (w - x - panel_w).max(0.0), h],
             Action::CloseNotifications,
         ));
-        self.targets
-            .push(([0.0, y + panel_h, w, (h - y - panel_h).max(0.0)], Action::CloseNotifications));
-        ui.rounded(x, y, panel_w, panel_h, 12.0, nex_secondary());
-        ui.stroke_rounded(x, y, panel_w, panel_h, 12.0, 1.2, nex_border());
-        ui.text(Face::SemiBold, 13.0, x + 14.0, y + 9.0, my3_text(), "Notifications");
-        let close = [x + panel_w - 32.0, y + 4.0, 28.0, 24.0];
-        ui.icon(Icon::Close, close[0] + 7.0, close[1] + 5.0, 14.0, my3_muted());
+        self.targets.push((
+            [0.0, y + panel_h, w, (h - y - panel_h).max(0.0)],
+            Action::CloseNotifications,
+        ));
+        ui.rounded(x, y, panel_w, panel_h, 12.0, faded(nex_secondary(), t));
+        ui.stroke_rounded(x, y, panel_w, panel_h, 12.0, 1.2, faded(nex_border(), t));
+        ui.text(
+            Face::SemiBold,
+            14.0,
+            x + pad,
+            y + 11.0,
+            faded(my3_text(), t),
+            "Notifications",
+        );
+        let close = [x + panel_w - 38.0, y + 7.0, 30.0, 26.0];
+        ui.icon(
+            Icon::Close,
+            close[0] + 8.0,
+            close[1] + 6.0,
+            14.0,
+            faded(my3_muted(), t),
+        );
         self.targets.push((close, Action::CloseNotificationsButton));
         let mut ry = y + head_h;
         if cleared {
-            ui.text(Face::Regular, 11.5, x + 14.0, ry + 16.0, my3_muted(), "You are all caught up.");
+            ui.text(
+                Face::Regular,
+                12.0,
+                x + pad,
+                ry + 18.0,
+                faded(my3_muted(), t),
+                "You are all caught up.",
+            );
         }
-        for (kind, title, sub) in rows.into_iter().take(shown) {
-            ui.fill(x + 14.0, ry, panel_w - 28.0, 1.0, nex_border());
-            ui.text(Face::Medium, 8.0, x + 14.0, ry + 8.0, nex_primary(), kind);
-            ui.text_clipped(Face::Medium, 11.5, x + 14.0, ry + 20.0, panel_w - 40.0, my3_text(), title);
-            ui.text_clipped(Face::Regular, 10.0, x + 14.0, ry + 34.0, panel_w - 40.0, my3_muted(), sub);
+        for (i, (kind, title, sub)) in laid.iter().enumerate() {
+            let row_h = heights[i];
+            if i > 0 {
+                ui.fill(
+                    x + pad,
+                    ry,
+                    panel_w - pad * 2.0,
+                    1.0,
+                    faded(nex_border(), t),
+                );
+            }
+            // The kind reads as a small caption in the accent, the title as the
+            // row's name, the sub as one line of muted body text: the same three
+            // steps the cards use elsewhere.
+            ui.text(
+                Face::Medium,
+                9.0,
+                x + pad,
+                ry + 9.0,
+                faded(nex_primary(), t),
+                kind,
+            );
+            let mut ty = ry + 22.0;
+            for line in title {
+                ui.text(
+                    Face::SemiBold,
+                    12.5,
+                    x + pad,
+                    ty,
+                    faded(my3_text(), t),
+                    line,
+                );
+                ty += 15.0;
+            }
+            for line in sub {
+                ui.text(
+                    Face::Regular,
+                    11.0,
+                    x + pad,
+                    ty,
+                    faded(my3_muted(), t),
+                    line,
+                );
+                ty += 13.5;
+            }
             ry += row_h;
         }
-        let foot = y + panel_h - 40.0;
-        let bw = (panel_w - 40.0) * 0.5;
+        let foot = y + panel_h - foot_h + 6.0;
+        let bw = (panel_w - pad * 2.0 - 10.0) * 0.5;
         nex_button(
             ui,
             &mut self.targets,
-            [x + 14.0, foot, bw, 28.0],
+            [x + pad, foot, bw, 32.0],
             "Clear all",
-            nex_card(),
-            my3_text(),
+            faded(nex_card(), t),
+            faded(my3_text(), t),
             Action::ClearNotifications,
         );
         nex_button(
             ui,
             &mut self.targets,
-            [x + 14.0 + bw + 12.0, foot, bw, 28.0],
+            [x + pad + bw + 10.0, foot, bw, 32.0],
             "View all",
-            nex_primary(),
-            color::hex(0xFFFFFF, 255),
+            faded(nex_primary(), t),
+            faded(my3_on_accent(), t),
             Action::ViewAllNotifications,
         );
     }
@@ -10286,12 +10532,19 @@ impl Launcher {
             horizon_client::hud::rgba(0, 0, 0, (190.0 * t) as u8),
         );
         let mh = 168.0;
-        let mw = (w - 32.0).min(360.0) * (0.94 + 0.06 * t);
+        let mw = (w - 32.0).min(360.0);
         let x = (w - mw) * 0.5;
         let y = (h - mh) * 0.5 + (1.0 - t) * 8.0;
-        ui.rounded(x, y, mw, mh, 12.0, nex_secondary());
-        ui.stroke_rounded(x, y, mw, mh, 12.0, 1.4, nex_primary());
-        ui.text(Face::SemiBold, 17.0, x + 20.0, y + 20.0, my3_text(), "Log out of Nex?");
+        ui.rounded(x, y, mw, mh, 12.0, faded(nex_secondary(), t));
+        ui.stroke_rounded(x, y, mw, mh, 12.0, 1.4, faded(nex_primary(), t));
+        ui.text(
+            Face::SemiBold,
+            17.0,
+            x + 20.0,
+            y + 20.0,
+            faded(my3_text(), t),
+            "Log out of Nex?",
+        );
         let body = [
             "You will need to sign in again before you can",
             "launch a game. Your worlds and settings stay on",
@@ -10299,7 +10552,7 @@ impl Launcher {
         ];
         let mut by = y + 52.0;
         for line in body {
-            ui.text(Face::Regular, 11.5, x + 20.0, by, my3_muted(), line);
+            ui.text(Face::Regular, 11.5, x + 20.0, by, faded(my3_muted(), t), line);
             by += 17.0;
         }
         let bw = (mw - 52.0) * 0.5;
@@ -10308,8 +10561,8 @@ impl Launcher {
             &mut self.targets,
             [x + 20.0, y + mh - 52.0, bw, 32.0],
             "Cancel",
-            nex_secondary(),
-            my3_text(),
+            faded(nex_secondary(), t),
+            faded(my3_text(), t),
             Action::CancelLogOut,
         );
         nex_button(
@@ -10317,8 +10570,8 @@ impl Launcher {
             &mut self.targets,
             [x + 32.0 + bw, y + mh - 52.0, bw, 32.0],
             "Log Out",
-            color::hex(0x7C3AED, 255),
-            color::hex(0xFFFFFF, 255),
+            faded(my3_accent(), t),
+            faded(my3_on_accent(), t),
             Action::ConfirmLogOut,
         );
     }

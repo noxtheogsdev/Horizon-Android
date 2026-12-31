@@ -836,7 +836,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             {
                 set_progress(
                     format!("Compiling mod '{name}'..."),
-                    "Running real-time Horizon Native Compiler...",
+                    "Running real-time NEX Native Compiler...",
                     Some(0.92),
                 );
                 let (mod_id, ext) = content_files::read_mod_archive_id(&staged, &name)?;
@@ -872,7 +872,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                 if ext == "hpack" {
                     if let Ok(count) = horizon_client::jar_transpiler::install_hpack_modpack(&dest, profile_root) {
                         imported(
-                            format!("Installed Horizon Modpack '{mod_id}' ({count} mods enabled)!"),
+                            format!("Installed NEX Modpack '{mod_id}' ({count} mods enabled)!"),
                             Kind::Mods,
                         );
                         return Ok(());
@@ -1052,7 +1052,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                     && let Ok(count) = horizon_client::jar_transpiler::install_hpack_modpack(&target, &request.home)
                 {
                     transpiled_msg = Some(format!(
-                        "Installed Horizon Modpack '{mod_id}' ({count} mods enabled) — ready in game!"
+                        "Installed NEX Modpack '{mod_id}' ({count} mods enabled) — ready in game!"
                     ));
                 } else if ext == "jar"
                     && let Ok(transpiled) = horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(&target, &request.home)

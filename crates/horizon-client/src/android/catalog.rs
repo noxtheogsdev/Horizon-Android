@@ -3027,14 +3027,14 @@ pub fn install_modrinth_jar_with_port_pack(
     // Auto-detect Modrinth .mrpack modpack vs Java .jar mod!
     if lower_fname.ends_with(".mrpack") || project.kind == Kind::Modpack {
         progress(
-            &format!("horizon-port-pack: Porting Modrinth modpack {}...", project.title),
+            &format!("Porting modpack {} to Nex...", project.title),
             0.65,
         );
         let (pack, rows, count) =
             horizon_port_pack::android_port::port_modpack_natively(&downloaded, home, progress)?;
         let _ = std::fs::remove_file(&downloaded);
         logs.push(format!(
-            "Ported Modrinth modpack '{}' ({} mods carried over from {} files).",
+            "Ported '{}' - {} mods carried over from {} files.",
             pack.name,
             count,
             rows.len()
@@ -3081,7 +3081,7 @@ pub fn install_modrinth_jar_with_port_pack(
 
     progress(
         &format!(
-            "horizon-port-pack: Porting {} (.jar -> .hmod)...",
+            "Porting {} to Nex...",
             project.title
         ),
         0.72,
@@ -3172,7 +3172,7 @@ pub fn install_modrinth_jar_with_port_pack(
     });
     installed.save(home)?;
     progress(
-        &format!("horizon-port-pack: Ported & enabled {}", project.title),
+        &format!("Ported {}, ready in game", project.title),
         1.0,
     );
     Ok((1, port_result, logs))

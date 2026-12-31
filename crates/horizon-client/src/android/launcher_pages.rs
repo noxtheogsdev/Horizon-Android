@@ -8948,9 +8948,29 @@ impl Launcher {
             .count();
         let mods_ready = horizon_client::mod_list::ANDROID_BUNDLED.len() + mods_installed;
 
-        let hero_h = (h * 0.62).clamp(120.0, 260.0);
-        self.feather_shader_card(ui, x, y, w, hero_h, &shader_packs);
-        if h > hero_h + 100.0 {
+        let packs_ready = self
+            .catalog
+            .local
+            .iter()
+            .filter(|item| item.kind == horizon_client::content_files::Kind::Packs)
+            .count();
+        // Three cards need 160 for the shader card plus two 84 cards and the gaps.
+        // Below that the column cannot hold a packs card, so the packs page shares
+        // the shader card's button row instead and stays reachable at every size.
+        let three_cards = h >= 352.0;
+        let hero_h = if three_cards {
+            (h * 0.5)
+                .clamp(160.0, 260.0)
+                .min(h - 24.0 - 168.0)
+        } else {
+            (h * 0.62).clamp(120.0, 260.0)
+        };
+        self.feather_shader_card(ui, x, y, w, hero_h, &shader_packs, !three_cards);
+        if three_cards {
+            let small = (h - hero_h - 24.0) * 0.5;
+            self.feather_mods_card(ui, x, y + hero_h + 12.0, w, small, mods_ready);
+            self.feather_packs_card(ui, x, y + hero_h + small + 24.0, w, small, packs_ready);
+        } else if h > hero_h + 100.0 {
             let mods_y = y + hero_h + 12.0;
             self.feather_mods_card(ui, x, mods_y, w, (h - hero_h - 12.0).min(120.0), mods_ready);
         }
@@ -8964,6 +8984,7 @@ impl Launcher {
         w: f32,
         h: f32,
         packs: &[(String, bool)],
+        packs_button: bool,
     ) {
         ui.rounded(x, y, w, h, 12.0, nex_card());
         ui.stroke_rounded(x, y, w, h, 12.0, 1.5, nex_border());
@@ -9048,21 +9069,34 @@ impl Launcher {
         if button_y > body_y + 14.0 {
             // `clamp` panics when the floor is above the ceiling, so a card too
             // narrow for the label takes the widest button it can hold.
-            let button_w = (ui.measure(Face::SemiBold, 12.0, "Browse shaders") + 30.0)
-                .min((w - 28.0).max(72.0))
-                .max(72.0);
-            let rect = [x + 14.0, button_y, button_w, button_h];
-            ui.rounded(rect[0], rect[1], rect[2], rect[3], 8.0, nex_primary());
-            let label_w = ui.measure(Face::SemiBold, 12.0, "Browse shaders");
-            ui.text(
-                Face::SemiBold,
-                12.0,
-                rect[0] + (rect[2] - label_w) * 0.5,
-                rect[1] + 7.0,
-                my3_on_accent(),
-                "Browse shaders",
-            );
-            self.targets.push((rect, Action::Page(Page::Shaders)));
+            let inner = (w - 28.0).max(72.0);
+            let first_w = if packs_button {
+                ((inner - 8.0) * 0.5).max(60.0)
+            } else {
+                (ui.measure(Face::SemiBold, 12.0, "Browse shaders") + 30.0)
+                    .min(inner)
+                    .max(72.0)
+            };
+            let labels: [(&str, Page); 2] = [
+                ("Browse shaders", Page::Shaders),
+                ("Browse packs", Page::Packs),
+            ];
+            for (index, (label, page)) in labels.into_iter().enumerate() {
+                if index == 1 && !packs_button {
+                    continue;
+                }
+                let bx = x + 14.0 + index as f32 * (first_w + 8.0);
+                let rect = [bx, button_y, first_w, button_h];
+                ui.rounded(rect[0], rect[1], rect[2], rect[3], 8.0, nex_primary());
+                ui.centered_fit(
+                    Face::SemiBold,
+                    12.0,
+                    rect,
+                    my3_on_accent(),
+                    label,
+                );
+                self.targets.push((rect, Action::Page(page)));
+            }
         }
     }
 
@@ -9108,6 +9142,50 @@ impl Launcher {
                 "Browse mods",
             );
             self.targets.push((rect, Action::Page(Page::Mods)));
+        }
+    }
+
+    /// The resource packs card: the third content page's door, the same shape as
+    /// the mods card so the column reads as one set.
+    fn feather_packs_card(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, ready: usize) {
+        ui.rounded(x, y, w, h, 12.0, nex_card());
+        ui.stroke_rounded(x, y, w, h, 12.0, 1.5, nex_border());
+        let title = if ready == 1 {
+            "1 resource pack".to_owned()
+        } else {
+            format!("{ready} resource packs")
+        };
+        ui.text(
+            Face::SemiBold,
+            14.0,
+            x + 14.0,
+            y + 10.0,
+            my3_text(),
+            &title,
+        );
+        let copy = "Resource packs change textures, models and sounds. Turn one on and it loads on the next launch.";
+        let lines = wrap_text_lines(ui, Face::Regular, 11.5, copy, w - 28.0);
+        let room = ((h - 66.0) / 16.0).floor().max(0.0) as usize;
+        for (index, line) in lines.iter().take(room.max(1)).enumerate() {
+            ui.text(
+                Face::Regular,
+                11.5,
+                x + 14.0,
+                y + 30.0 + index as f32 * 16.0,
+                my3_muted(),
+                line,
+            );
+        }
+        let button_h = 28.0;
+        let button_y = y + h - button_h - 10.0;
+        if button_y > y + 28.0 {
+            let button_w = (ui.measure(Face::SemiBold, 12.0, "Browse packs") + 28.0)
+                .min((w - 28.0).max(72.0))
+                .max(72.0);
+            let rect = [x + 14.0, button_y, button_w, button_h];
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 8.0, nex_primary());
+            ui.centered_fit(Face::SemiBold, 12.0, rect, my3_on_accent(), "Browse packs");
+            self.targets.push((rect, Action::Page(Page::Packs)));
         }
     }
 }

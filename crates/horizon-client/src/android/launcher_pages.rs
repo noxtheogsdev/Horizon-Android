@@ -1452,12 +1452,13 @@ impl Launcher {
         // the Background OS row. Default is the reference's purple-navy gradient;
         // the other three are one flat colour each. Everything else (cards, the
         // rail, the hero picture) is drawn on top of it and is not touched.
+        let accent_rgb = horizon_client::ui_theme::active_theme().accent & 0x00FF_FFFF;
         let (bg_top, bg_mid, bg_bottom) = self
             .catalog
             .config
             .theme
             .background_os
-            .surface_stops(self.catalog.config.dark_background);
+            .stops_for(accent_rgb);
         ui.fill_gradient(
             0.0,
             0.0,
@@ -2809,7 +2810,7 @@ impl Launcher {
             let fit_hdr = ui.fit_text(Face::SemiBold, 14.5, &hdr, (content_w - vw - 36.0).max(80.0));
             ui.text(Face::SemiBold, 14.5, content_x + 14.0, diag_y + 8.0, my3_text(), &fit_hdr);
 
-            let fit_sum = ui.fit_text(Face::Regular, 11.5, &res.summary, content_w - 28.0);
+            let fit_sum = ui.fit_text(Face::Regular, 11.5, &brand(&res.summary), content_w - 28.0);
             ui.text(Face::Regular, 11.5, content_x + 14.0, diag_y + 30.0, my3_muted(), &fit_sum);
 
             // 4 Metric Chips (Blocks, Items, 26.3 Recipes, Hooks/Classes)
@@ -2914,9 +2915,9 @@ impl Launcher {
             ui.icon(Icon::Mods, content_x + 19.0, y + 17.0, 18.0, nex_primary());
 
             let max_tw = (content_w - 190.0).max(70.0);
-            let fit_t = ui.fit_text(Face::SemiBold, 13.8, &item.title, max_tw);
+            let fit_t = ui.fit_text(Face::SemiBold, 13.8, &brand(&item.title), max_tw);
             ui.text(Face::SemiBold, 13.8, content_x + 56.0, y + 7.0, my3_text(), &fit_t);
-            let fit_s = ui.fit_text(Face::Regular, 11.0, &item.subtitle, max_tw);
+            let fit_s = ui.fit_text(Face::Regular, 11.0, &brand(&item.subtitle), max_tw);
             ui.text(Face::Regular, 11.0, content_x + 56.0, y + 27.0, my3_muted(), &fit_s);
 
             button(
@@ -3270,7 +3271,7 @@ impl Launcher {
                 let status_w = if item.enabled { 48.0 } else { 34.0 };
                 let text_x = content_x + 64.0;
                 let max_title_w = (content_w - 280.0 - status_w).max(60.0);
-                let fitted_title = ui.fit_text(Face::SemiBold, 14.5, &item.title, max_title_w);
+                let fitted_title = ui.fit_text(Face::SemiBold, 14.5, &brand(&item.title), max_title_w);
                 let title_w = ui.text(
                     Face::SemiBold,
                     14.5,
@@ -10060,6 +10061,7 @@ impl Launcher {
         // accent exactly as it is and never touches the cave picture.
         {
             use horizon_client::ui_theme::BackgroundOs;
+            let accent_rgb = horizon_client::ui_theme::active_theme().accent & 0x00FF_FFFF;
             let current = self.catalog.config.theme.background_os;
             ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), "Background OS");
             let dot = 16.0;
@@ -10087,7 +10089,14 @@ impl Launcher {
             }
             for mode in BackgroundOs::ALL {
                 let cy = ry + 6.0 - dot * 0.5;
-                ui.rounded(sx, cy, dot, dot, dot * 0.5, color::hex(mode.dot_rgb(), 255));
+                ui.rounded(
+                    sx,
+                    cy,
+                    dot,
+                    dot,
+                    dot * 0.5,
+                    color::hex(mode.dot_rgb_for(accent_rgb), 255),
+                );
                 // The same hairline rim the Theme row uses, so black and the dark
                 // purple stay legible on the card.
                 ui.stroke_rounded(
@@ -10152,23 +10161,6 @@ impl Launcher {
             SLIDER_TRACK_TARGETS.with(|t| t.borrow_mut().push((c, Action::UiScale, slider_x, slider_w)));
         }
         ry += 38.0;
-
-        // The account card carries no character, so it has no toggle either.
-        for (label, on, action) in [(
-            "Dark background",
-            self.catalog.config.dark_background,
-            Action::ToggleDarkBackground,
-        )] {
-            ui.text(Face::Regular, 12.0, x + pad, ry, my3_text(), label);
-            let tw = 38.0;
-            let tx = x + pad + rw - tw;
-            ui.rounded(tx, ry - 4.0, tw, 20.0, 10.0, if on { my3_accent() } else { color::with_alpha(my3_text(), 0.18) });
-            let knob = 14.0;
-            let kx = if on { tx + tw - knob - 3.0 } else { tx + 3.0 };
-            ui.rounded(kx, ry - 1.0, knob, knob, knob * 0.5, if on { my3_on_accent() } else { color::hex(0xFFFFFF, 255) });
-            self.targets.push(([tx - 4.0, ry - 8.0, tw + 8.0, 28.0], action));
-            ry += 36.0;
-        }
 
         // The full settings screen keeps its door here, at the foot of the card.
         // The Theme row no longer leads anywhere, and this is the quietest place

@@ -8459,7 +8459,7 @@ impl Launcher {
         }
     }
 
-    fn feather_servers(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, h: f32) {
+    fn feather_servers(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
         self.servers.refresh();
         let query = self.catalog.server_query.clone();
         let typed = query.trim().to_owned();
@@ -8499,51 +8499,24 @@ impl Launcher {
         let row_h = 54.0;
         let row_gap = 8.0;
         let list_top = y + header_h;
-        let list_bottom = y + h;
 
         // An address in the search box is something to join, not to filter by;
         // it takes the first row of the list's band and the rows start below it.
         let join_row = server_browser::looks_like_address(&typed);
         let join_h = if join_row { row_h + row_gap } else { 0.0 };
         let rows_top = list_top + join_h;
-        let visible_h = (list_bottom - rows_top).max(row_h);
         let row_step = row_h + row_gap;
-        let total = rows.len() as f32 * row_step - row_gap;
-        let max_scroll = (total - visible_h).max(0.0);
 
-        // A fling from the last touch keeps the rows moving between frames and
-        // comes to rest at either end of the list.
-        if let Some(fling) = &mut self.fling {
-            let running = fling.step(&mut self.catalog.scroll, max_scroll);
-            if !running {
-                self.fling = None;
-            }
-        }
-        self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
-
-        // The list claims this band for the launcher's touch drag, so a drag
-        // that starts on the rows scrolls them, and one that starts on the
-        // cards beside them leaves the list alone.
-        if max_scroll > 0.0 {
-            self.list_view = Some([rows_top, rows_top + visible_h, max_scroll]);
-            self.list_view_x = Some([x, x + w]);
-        } else {
-            self.fling = None;
-        }
-
-        ui.set_clip(Some([x, rows_top, w, visible_h]));
+        // The page owns the scroll, so the list draws every row from the top and
+        // reports how much height it used; there is no second scroll owner here.
         for (index, server) in rows.iter().enumerate() {
-            let row_y = rows_top + index as f32 * row_step - self.catalog.scroll;
-            if row_y + row_h < rows_top || row_y > rows_top + visible_h {
-                continue;
-            }
+            let row_y = rows_top + index as f32 * row_step;
             let position = server_browser::INDIA
                 .iter()
                 .position(|s| s.address == server.address)
                 .unwrap_or(index);
             self.feather_server_row(ui, [x, row_y, w, row_h], position, *server);
         }
-        ui.set_clip(None);
 
         if join_row {
             let rect = [x, list_top, w, row_h];
@@ -8614,6 +8587,9 @@ impl Launcher {
                 "No server matches that search.",
             );
         }
+
+        let rows_h = (rows.len() as f32 * row_step - row_gap).max(0.0);
+        header_h + join_h + rows_h
     }
 
     /// One server row: the badge tile, the name, the address, the player count
@@ -9081,34 +9057,53 @@ impl Launcher {
         let wide = content_w >= 620.0;
         let acct_w = if wide { (content_w * 0.24).clamp(196.0, 260.0) } else { content_w };
         let hero_w = if wide { content_w - acct_w - gap } else { content_w };
-        // The card row, then a strip under it for the Indian server list that the
-        // earlier design shipped with. The list is a shipped feature, so it gets
-        // its room first and the hero takes whatever is left.
+        // The hero row, then the cards, then the Indian server list, as one
+        // column that scrolls when the window cannot show all of it.
         let cols = if content_w >= 620.0 { 5 } else { 2 };
         let rows = 5usize.div_ceil(cols) as f32;
         let cards_h = (h * 0.20).clamp(92.0, 136.0);
-        // The Indian server list is core content, and the cards row is what
-        // yields when a page cannot hold both - the rule the approved layout
-        // used. The list gets its own floor, and the hero above shrinks first.
-        let list_floor = 96.0;
-        let mut grid_h = cards_h * rows + gap * (rows - 1.0);
-        let mut hero_h = if wide {
-            (h - top_y - grid_h - gap - gap - list_floor - 12.0).clamp(140.0, 430.0)
+        let grid_h = cards_h * rows + gap * (rows - 1.0);
+        let hero_h = if wide {
+            (h - top_y - grid_h - gap - 12.0).clamp(140.0, 430.0)
         } else {
             210.0
         };
-        let mut show_cards = true;
-        if h - (top_y + hero_h + gap + grid_h + gap) - 12.0 < list_floor {
-            show_cards = false;
-            grid_h = 0.0;
-            hero_h = if wide {
-                (h - top_y - gap - list_floor - 12.0).clamp(140.0, 430.0)
-            } else {
-                210.0
-            };
-        }
 
-        let mut y = top_y;
+        // The page scrolls as one column, so nothing is dropped when the window is
+        // short or the GUI scale is up: the hero, the cards row and the server
+        // list are all reachable by scrolling. This page is the single scroll
+        // owner - the list draws in the flow instead of scrolling itself.
+        let rows_h = {
+            let count = server_browser::INDIA.len() as f32;
+            // 26 for the header, 62 per row, and the join row when the search box
+            // holds an address: the same measure the list itself lays out.
+            let join = if server_browser::looks_like_address(
+                self.catalog.server_query.trim(),
+            ) {
+                62.0
+            } else {
+                0.0
+            };
+            26.0 + join + (count * 62.0 - 8.0).max(0.0)
+        };
+        let content_h = hero_h
+            + gap
+            + if wide { 0.0 } else { 176.0 + gap }
+            + grid_h
+            + gap
+            + rows_h
+            + 12.0;
+        let viewport_h = (h - top_y).max(0.0);
+        let max_scroll = (content_h - viewport_h).max(0.0);
+        self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+        if max_scroll > 0.0 {
+            self.list_view = Some([top_y, top_y + viewport_h, max_scroll]);
+            self.list_view_x = None;
+        }
+        let scroll = self.catalog.scroll;
+
+        ui.set_clip(Some([content_x, top_y, content_w, viewport_h]));
+        let mut y = top_y - scroll;
         let hero = [content_x, y, hero_w, hero_h];
         self.nex_hero_card(ui, hero, installed);
         if wide {
@@ -9122,14 +9117,10 @@ impl Launcher {
             y += 176.0 + gap;
         }
 
-        if show_cards {
-            self.nex_news_row(ui, content_x, y, content_w, grid_h, compact);
-            y += grid_h + gap;
-        }
-        let list_h = (h - y - 12.0).max(0.0);
-        if list_h > 40.0 {
-            self.feather_servers(ui, content_x, y, content_w, list_h);
-        }
+        self.nex_news_row(ui, content_x, y, content_w, grid_h, compact);
+        y += grid_h + gap;
+        self.feather_servers(ui, content_x, y, content_w);
+        ui.set_clip(None);
     }
 
     /// The hero card: the backdrop picture, the version title, the modpack chip,

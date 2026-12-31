@@ -1452,7 +1452,12 @@ impl Launcher {
         // the Background OS row. Default is the reference's purple-navy gradient;
         // the other three are one flat colour each. Everything else (cards, the
         // rail, the hero picture) is drawn on top of it and is not touched.
-        let (bg_top, bg_mid, bg_bottom) = self.catalog.config.theme.background_os.stops();
+        let (bg_top, bg_mid, bg_bottom) = self
+            .catalog
+            .config
+            .theme
+            .background_os
+            .surface_stops(self.catalog.config.dark_background);
         ui.fill_gradient(
             0.0,
             0.0,
@@ -9668,7 +9673,7 @@ impl Launcher {
             ui.text_clipped(Face::Regular, 10.5, cx + 14.0, cy + ch - 22.0, cw - 60.0, my3_muted(), sub);
             let arrow = [cx + cw - 40.0, cy + ch - 40.0, 26.0, 26.0];
             ui.rounded(arrow[0], arrow[1], arrow[2], arrow[3], 7.0, color::with_alpha(my3_accent(), 0.30));
-            ui.icon(Icon::ArrowRight, arrow[0] + 6.0, arrow[1] + 6.0, 14.0, color::hex(0xD8C7FF, 255));
+            ui.icon(Icon::ArrowRight, arrow[0] + 6.0, arrow[1] + 6.0, 14.0, my3_accent());
             self.targets.push((rect, action));
         }
     }
@@ -9721,7 +9726,7 @@ impl Launcher {
         let chip_w = ui.measure(Face::Medium, 9.0, "PREMIUM") + 16.0;
         let chip = [text_x, body_y + 74.0, chip_w, 18.0];
         ui.rounded(chip[0], chip[1], chip[2], chip[3], 4.0, color::with_alpha(my3_accent(), 0.35));
-        ui.centered_fit(Face::Medium, 9.0, chip, color::hex(0xD8C7FF, 255), "PREMIUM");
+        ui.centered_fit(Face::Medium, 9.0, chip, my3_accent(), "PREMIUM");
 
         let rows = [
             ("Username", name.clone()),

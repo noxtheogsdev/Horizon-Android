@@ -1772,6 +1772,7 @@ impl Launcher {
                     58.0 + slide_y,
                     installed,
                     compact,
+                    ime_top_dp,
                 );
             }
         } else if page == Page::Account {
@@ -9070,6 +9071,7 @@ impl Launcher {
         top_y: f32,
         installed: bool,
         compact: bool,
+        ime_top_dp: Option<f32>,
     ) {
         let gap = if compact { 10.0 } else { 14.0 };
         let wide = content_w >= 620.0;
@@ -9123,11 +9125,30 @@ impl Launcher {
         // hit testing to the viewport: a control scrolled under the top bar must
         // not take a tap meant for the bar.
         let content_h = (list_y - (top_y - scroll)) + used + 12.0;
-        let max_scroll = (content_h - viewport_h).max(0.0);
+        // The app does not shrink for the soft keyboard; it reports an IME top and
+        // each page adds the keyboard to its scroll range. With the keyboard up the
+        // usable band ends at the IME top, which is what lets the page scroll the
+        // search field above it.
+        let ime_y = ime_top_dp.map_or(h, |top| top.min(h));
+        let visible_h = (ime_y - top_y).max(0.0);
+        let max_scroll = (content_h - visible_h).max(0.0);
         self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
         if max_scroll > 0.0 {
-            self.list_view = Some([top_y, top_y + viewport_h, max_scroll]);
+            self.list_view = Some([top_y, top_y + visible_h, max_scroll]);
             self.list_view_x = None;
+        }
+        // The field sits below the fold at every scale, so tapping it and raising
+        // the keyboard would leave it hidden. Reveal it with the same helper the
+        // gamepad focus uses, against the band above the keyboard.
+        if self.catalog.editing == Some("server_search")
+            && let Some(top) = ime_top_dp
+        {
+            let field = [content_x, list_y, content_w, 46.0];
+            self.catalog.scroll = super::gesture::reveal(
+                self.catalog.scroll,
+                field,
+                [top_y, top.min(h) - 8.0, max_scroll],
+            );
         }
         let mut index = targets_before;
         while index < self.targets.len() {

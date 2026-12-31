@@ -9072,37 +9072,15 @@ impl Launcher {
         // The page scrolls as one column, so nothing is dropped when the window is
         // short or the GUI scale is up: the hero, the cards row and the server
         // list are all reachable by scrolling. This page is the single scroll
-        // owner - the list draws in the flow instead of scrolling itself.
-        let rows_h = {
-            let count = server_browser::INDIA.len() as f32;
-            // 26 for the header, 62 per row, and the join row when the search box
-            // holds an address: the same measure the list itself lays out.
-            let join = if server_browser::looks_like_address(
-                self.catalog.server_query.trim(),
-            ) {
-                62.0
-            } else {
-                0.0
-            };
-            26.0 + join + (count * 62.0 - 8.0).max(0.0)
-        };
-        let content_h = hero_h
-            + gap
-            + if wide { 0.0 } else { 176.0 + gap }
-            + grid_h
-            + gap
-            + rows_h
-            + 12.0;
+        // owner - the list draws in the flow and reports the height it used, so
+        // the page's scroll range is the list's own measure and cannot drift from
+        // it when a search filters the rows down.
         let viewport_h = (h - top_y).max(0.0);
-        let max_scroll = (content_h - viewport_h).max(0.0);
-        self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
-        if max_scroll > 0.0 {
-            self.list_view = Some([top_y, top_y + viewport_h, max_scroll]);
-            self.list_view_x = None;
-        }
+        let viewport = [content_x, top_y, content_w, viewport_h];
+        let targets_before = self.targets.len();
         let scroll = self.catalog.scroll;
 
-        ui.set_clip(Some([content_x, top_y, content_w, viewport_h]));
+        ui.set_clip(Some(viewport));
         let mut y = top_y - scroll;
         let hero = [content_x, y, hero_w, hero_h];
         self.nex_hero_card(ui, hero, installed);
@@ -9119,8 +9097,34 @@ impl Launcher {
 
         self.nex_news_row(ui, content_x, y, content_w, grid_h, compact);
         y += grid_h + gap;
-        self.feather_servers(ui, content_x, y, content_w);
+        let list_y = y;
+        let used = self.feather_servers(ui, content_x, y, content_w);
         ui.set_clip(None);
+
+        // Size the page from what the list actually used, then clip the frame's
+        // hit testing to the viewport: a control scrolled under the top bar must
+        // not take a tap meant for the bar.
+        let content_h = (list_y - (top_y - scroll)) + used + 12.0;
+        let max_scroll = (content_h - viewport_h).max(0.0);
+        self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+        if max_scroll > 0.0 {
+            self.list_view = Some([top_y, top_y + viewport_h, max_scroll]);
+            self.list_view_x = None;
+        }
+        let mut index = targets_before;
+        while index < self.targets.len() {
+            let rect = self.targets[index].0;
+            let x0 = rect[0].max(viewport[0]);
+            let y0 = rect[1].max(viewport[1]);
+            let x1 = (rect[0] + rect[2]).min(viewport[0] + viewport[2]);
+            let y1 = (rect[1] + rect[3]).min(viewport[1] + viewport[3]);
+            if x1 - x0 <= 0.5 || y1 - y0 <= 0.5 {
+                self.targets.remove(index);
+            } else {
+                self.targets[index].0 = [x0, y0, x1 - x0, y1 - y0];
+                index += 1;
+            }
+        }
     }
 
     /// The hero card: the backdrop picture, the version title, the modpack chip,
@@ -9141,18 +9145,21 @@ impl Launcher {
             let px_h = *ih as f32 * k;
             let cx = ((x + w * 0.5) * d).round();
             let cy = ((y + h * 0.5) * d).round();
-            ui.set_clip(Some([x, y, w, h]));
-            ui.image_px(
-                "nex-hero",
-                *iw,
-                *ih,
-                rgba,
-                cx - px_w * 0.5,
-                cy - px_h * 0.5,
-                px_w,
-                px_h,
-            );
-            ui.set_clip(None);
+            // `clipped` saves the outer clip and restores it, so the page's own
+            // clip survives the hero: a bare set_clip(None) here would drop it and
+            // let the rest of a scrolled page paint over the top bar.
+            ui.clipped([x, y, w, h], |ui| {
+                ui.image_px(
+                    "nex-hero",
+                    *iw,
+                    *ih,
+                    rgba,
+                    cx - px_w * 0.5,
+                    cy - px_h * 0.5,
+                    px_w,
+                    px_h,
+                );
+            });
         }
         // Darken the left half so the text sits on it, and the bottom for the buttons.
         nex_veil(ui, [x, y, w * 0.72, h], 0.72, 0.10, true);

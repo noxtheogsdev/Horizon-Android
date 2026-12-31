@@ -1037,7 +1037,7 @@ pub fn transpile_jar_to_horizon_mods_with_progress(
     let mut mod_id = sanitize_mod_id(fallback_stem);
     let mut title = fallback_stem.to_owned();
     let mut version = "1.0.0".to_owned();
-    let mut description = "Auto-compiled from Java .jar by Horizon Native Compiler".to_owned();
+    let mut description = "Auto-compiled from Java .jar by the NEX Native Compiler".to_owned();
 
     // 1. Parse metadata from fabric.mod.json, quilt.mod.json, META-INF/neoforge.mods.toml, or META-INF/mods.toml
     if let Ok(mut f) = jar.by_name("fabric.mod.json") {

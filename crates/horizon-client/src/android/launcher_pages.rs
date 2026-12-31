@@ -8733,9 +8733,6 @@ impl Launcher {
         );
         self.targets.push((connect, Action::ServerConnect(index)));
     }
-
-    /// The right column: the shader card over the mods card. Both count what
-    /// this install actually has, so the numbers are the real ones.
 }
 
 fn format_downloads(n: u64) -> String {

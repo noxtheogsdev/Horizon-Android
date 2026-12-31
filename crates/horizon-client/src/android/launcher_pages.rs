@@ -3312,7 +3312,7 @@ impl Launcher {
                     y + 34.0,
                     (content_w - 270.0).max(70.0),
                     my3_muted(),
-                    &item.subtitle,
+                    &brand(&item.subtitle),
                 );
 
                 // Enable/Disable M3 switch + Export & Delete buttons
@@ -9984,7 +9984,11 @@ impl Launcher {
         let right_w = w - left_w - gap;
         let body_y = top + 52.0;
         let pad = 16.0;
-        let body_h = (h - body_y - 12.0).max(250.0);
+        // The floor is what this card's content actually needs, not a fixed 250:
+        // at 130% GUI scale the available height is smaller than that, and the
+        // higher floor pushed the card, and the "All settings" row in it, off the
+        // bottom of the page.
+        let body_h = (h - body_y - 12.0).max(215.0);
 
         // ---- appearance
         ui.rounded(x, body_y, left_w, body_h, 12.0, nex_card());
@@ -10184,7 +10188,13 @@ impl Launcher {
 
         // ---- game and downloads
         let mut gy = body_y;
-        let game_h = (body_h * 0.47).clamp(120.0, 140.0);
+        // The same tight-scale problem on this column: two 120 floors plus the gap
+        // came to 252, which is taller than the card at 130%. The floors drop with
+        // the card so both fit, and the 140 cap leaves the normal scale untouched.
+        let right_gap = 12.0;
+        let game_h = (body_h * 0.47)
+            .clamp(100.0, 140.0)
+            .min((body_h - right_gap) * 0.5);
         ui.rounded(right_x, gy, right_w, game_h, 12.0, nex_card());
         ui.stroke_rounded(right_x, gy, right_w, game_h, 12.0, 1.2, nex_border());
         nex_section_label(ui, right_x + pad, gy + 14.0, "GAME");
@@ -10192,9 +10202,9 @@ impl Launcher {
         nex_row(ui, right_x + pad, gy + 36.0, rw2, "Memory", "4 GB", my3_text());
         nex_row(ui, right_x + pad, gy + 62.0, rw2, "Renderer", self.catalog.config.renderer.label(), my3_text());
         nex_row(ui, right_x + pad, gy + 88.0, rw2, "Java arguments", "Default", my3_text());
-        gy += game_h + 12.0;
+        gy += game_h + right_gap;
 
-        let dl_h = (body_h - game_h - 12.0).clamp(120.0, 140.0);
+        let dl_h = (body_h - game_h - right_gap).clamp(100.0, 140.0);
         ui.rounded(right_x, gy, right_w, dl_h, 12.0, nex_card());
         ui.stroke_rounded(right_x, gy, right_w, dl_h, 12.0, 1.2, nex_border());
         nex_section_label(ui, right_x + pad, gy + 14.0, "DOWNLOADS");
